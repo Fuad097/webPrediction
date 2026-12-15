@@ -10,13 +10,14 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from functools import lru_cache
 
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
 class Base(DeclarativeBase):
@@ -46,3 +47,23 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency: yields a session and always closes it."""
     async with get_sessionmaker()() as session:
         yield session
+
+
+# ---- Sync engine/session ------------------------------------------------------
+# Batch jobs (the S3 ingest CLI and Celery tasks) run synchronously, where a plain
+# blocking session is simpler and safer than driving the async engine. Built lazily
+# from the same settings, so importing models/Base never constructs app config.
+@lru_cache
+def get_sync_engine() -> Engine:
+    from app.core.config import settings
+
+    url = settings.sync_database_url
+    kwargs: dict = {"future": True}
+    if not url.startswith("sqlite"):
+        kwargs["pool_pre_ping"] = True
+    return create_engine(url, **kwargs)
+
+
+@lru_cache
+def get_sync_sessionmaker() -> sessionmaker[Session]:
+    return sessionmaker(bind=get_sync_engine(), expire_on_commit=False, autoflush=False)
