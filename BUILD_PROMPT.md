@@ -51,6 +51,22 @@ the site is a lightweight reader + user/subscription layer on top.
 | Payments | **Stripe**, behind a provider-agnostic billing layer (see Phase 5) |
 | Local dev | **docker-compose** (postgres + redis + api + frontend) for a reproducible env |
 
+### Runtime requirements (read before installing anything)
+- **Use Python 3.12** (3.13 is also fine). **Do NOT use Python 3.14 / 3.15.**
+  `pydantic-core` (pulled in by FastAPI/pydantic) has **no prebuilt wheels for 3.14/3.15** on
+  PyPI, and building it from source needs the Rust toolchain (PyO3 supports ≤3.13) — so the
+  install fails with `pydantic-core` build errors. (This already happened once on a machine
+  that only had Python 3.15.)
+- Create the venv **explicitly with 3.12**, don't rely on the default `python`:
+  ```bash
+  py -3.12 -m venv .venv            # Windows launcher; or: python3.12 -m venv .venv
+  source .venv/Scripts/activate     # bash; PowerShell: .venv\Scripts\Activate.ps1
+  python --version                  # must print 3.12.x before installing
+  ```
+- Pin it so it can't regress: commit a `.python-version` file containing `3.12`, and set
+  `requires-python = ">=3.12,<3.14"` in the backend's `pyproject.toml` / project metadata.
+- **Node 20 LTS** for the frontend (Vite).
+
 **Scope of this prompt: Phases 1–6 only** (a working app in local/dev).
 Dockerization for deploy, AWS (EC2/RDS/S3), and backup/monitoring are **Phases 7–9 and out
 of scope here** — do not set those up yet. Keep the code deploy-friendly (12-factor, env-based
