@@ -15,7 +15,6 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
-    Index,
     JSON,
     String,
     UniqueConstraint,
@@ -89,6 +88,6 @@ class Prediction(Base):
 
     __table_args__ = (
         # A match has at most one prediction per model — the upsert target.
+        # (The `model` column is already indexed via index=True → ix_predictions_model.)
         UniqueConstraint("match_id", "model", name="uq_prediction_match_model"),
-        Index("ix_predictions_model", "model"),
     )
