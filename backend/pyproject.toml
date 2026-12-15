@@ -1,0 +1,20 @@
+# Backend project metadata.
+#
+# Dependencies are managed in requirements.txt (the single source of truth used by
+# the Dockerfile and local venvs). This file exists mainly to PIN the Python version:
+# pydantic-core (pulled in by FastAPI/pydantic) has no prebuilt wheels for CPython
+# 3.14/3.15 and building it from source needs the Rust/PyO3 toolchain (PyO3 supports
+# <=3.13), so installs on 3.14/3.15 fail. Stay on 3.12 (3.13 also works).
+[project]
+name = "football-predictor-backend"
+version = "0.1.0"
+description = "FastAPI backend for the Football Predictor website — reads prediction CSVs from S3, serves access-gated predictions + auth + billing."
+requires-python = ">=3.12,<3.14"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
