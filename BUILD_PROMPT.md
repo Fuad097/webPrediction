@@ -11,12 +11,14 @@
 You are building the **Football Predictor website** inside this repository (`webPrediction`).
 
 There is an existing, separate project — `football-predictor` — a Python ML pipeline that
-runs daily at 21:00 (Toronto) on GitHub Actions, predicts ~30 leagues' matches, and commits
-output files (`predictions/latest_predictions.csv`, daily `.md` reports,
-`prediction_log.csv`, `graded_predictions.csv`) to its own repo.
+runs daily at 21:00 (Toronto) on GitHub Actions, predicts ~30 leagues' matches, and produces
+output files (`latest_predictions.csv`, daily `.md` reports, `prediction_log.csv`,
+`graded_predictions.csv`). **That repo is private.** Its CSV output is delivered to an
+**AWS S3 bucket**, and the website reads the CSVs **from S3** — not from GitHub.
 
-**Do not modify or run that ML pipeline.** The website only *reads* its CSV output. The bot
-stays on GitHub Actions; the site is a lightweight reader + user/subscription layer on top.
+**Do not modify or run that ML pipeline, and do not try to read its private repo.** The
+website only *reads* its CSV output from the S3 bucket; the bot stays on GitHub Actions, and
+the site is a lightweight reader + user/subscription layer on top.
 
 ---
 
@@ -101,15 +103,17 @@ BTTS, corners, cards, red-card probability, most-likely score**, plus the model'
 
 ## Phases
 
-### Phase 1 — Analysis (confirm the data contract)
-- Read the real **`predictions/latest_predictions.csv`** from the `football-predictor` repo
-  (owner/URL will be provided — ask the user for it if not attached). It has ~73 columns,
-  one row per *match × model*.
-- Also inspect `prediction_log.csv` and `graded_predictions.csv` (track record).
-- Produce `docs/DATA_CONTRACT.md`: the exact column list, types, which columns map to which
-  market, the two models (`model_math` = Poisson/Dixon-Coles/Elo; `model_ml` = LightGBM),
-  and how daily commits/updates are detected.
-- **Deliverable:** a confirmed schema the DB design is built from. Commit it.
+### Phase 1 — Analysis (define the data contract)
+- **Do not try to read the private `football-predictor` repo.** Its CSVs are delivered to an
+  **S3 bucket**, and a real sample will be provided later. For now, build the data contract
+  from the documented outputs below and keep it easy to reconcile with the real columns later.
+- Expected files: `latest_predictions.csv` (~73 columns, one row per *match × model*),
+  plus `prediction_log.csv` and `graded_predictions.csv` (track record).
+- Produce `docs/DATA_CONTRACT.md`: the expected column groups and types, which columns map to
+  which market, the two models (`model_math` = Poisson/Dixon-Coles/Elo; `model_ml` = LightGBM),
+  and a clearly marked **"TO CONFIRM against a real S3 sample"** section.
+- **Deliverable:** a documented (provisional) schema the DB design is built from. Commit it.
+  When a sample CSV from S3 is available, revisit and lock the exact columns.
 
 ### Phase 2 — Database design
 - Design and migrate (Alembic) these tables (reconcile fields with Phase 1's real columns):
@@ -122,13 +126,19 @@ BTTS, corners, cards, red-card probability, most-likely score**, plus the model'
     stripe_customer_id, stripe_subscription_id, provider (default `stripe`).
 - **Deliverable:** Postgres schema + migrations that run cleanly. Commit each model + migration.
 
-### Phase 3 — Ingest (CSV → Postgres)
+### Phase 3 — Ingest (S3 CSV → Postgres)
 - A job (Celery task or standalone script runnable by cron) that, once per day:
-  pulls the latest `latest_predictions.csv`, parses it, upserts into `matches` / `predictions`,
-  and refreshes `track_record` from graded files. Idempotent (safe to re-run).
-- How it pulls the CSV: raw GitHub URL (or GitHub API / webhook on the bot's commit).
-- **Deliverable:** running the job loads a day's predictions into the DB. Log row counts.
-  Add a `make ingest` / documented command. Commit.
+  downloads the latest `latest_predictions.csv` **from the S3 bucket** (boto3), parses it,
+  upserts into `matches` / `predictions`, and refreshes `track_record` from the graded files.
+  Idempotent (safe to re-run; upsert on natural keys).
+- **Source = S3, not GitHub.** Read bucket, region and key/prefix from env
+  (`PREDICTIONS_S3_BUCKET`, `AWS_REGION`, `PREDICTIONS_S3_PREFIX`); AWS credentials from env or
+  an IAM role — never hard-coded. Support either a fixed `latest_predictions.csv` key or
+  picking the newest object by date.
+- For local dev without S3 access, allow a `--file <path>` / `INGEST_LOCAL_CSV` fallback so the
+  pipeline can be tested against a sample CSV. (A sample will be provided once it's in S3.)
+- **Deliverable:** running the job loads a day's predictions into the DB from S3. Log row
+  counts. Add a documented command (e.g. `make ingest`). Commit.
 
 ### Phase 4 — API + auth
 - FastAPI endpoints:
@@ -178,7 +188,7 @@ BTTS, corners, cards, red-card probability, most-likely score**, plus the model'
 
 ## Definition of done (for this prompt's scope)
 - `docker-compose up` brings up postgres + redis + api + frontend locally.
-- Ingest loads a real day of predictions.
+- Ingest loads a day of predictions from S3 (or a local sample CSV in dev).
 - A guest sees only scores; a fresh account sees the full report for 3 days; a Stripe
   test-mode subscriber keeps full access; an expired-trial, non-subscriber is trimmed again.
 - `.env.example` is complete; no secrets in git history.
@@ -188,4 +198,7 @@ BTTS, corners, cards, red-card probability, most-likely score**, plus the model'
 - Exact prices: monthly / quarterly / yearly amounts (+ currency).
 - AZ local payment method (m10 / local bank gateway / USDT) and when to add it — **later**.
 - Domain name — not needed for Phases 1–6.
-- `football-predictor` repo location (owner/repo or raw CSV URL) — **needed for Phase 1**.
+- **S3 bucket details** for ingest: bucket name, region, and key/prefix for
+  `latest_predictions.csv` (and the graded files), plus the AWS credentials/role the site uses
+  to read. The bot side must upload the CSVs to this bucket (out of scope here). A real sample
+  CSV from S3 is needed to lock the exact ~73-column schema — Phase 1 stays provisional until then.
