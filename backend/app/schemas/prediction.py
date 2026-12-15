@@ -1,0 +1,155 @@
+"""Prediction / match / track-record response schemas.
+
+Access trimming (BUILD_PROMPT access model, DATA_CONTRACT §5) is enforced HERE, on
+the way out: `PredictionOut.from_model(pred, full=...)` returns the guest-visible
+`score` market only when `full` is False, and sets `locked=True` so the frontend can
+render a clean upsell instead of a wall of nothing. The server never trusts the client
+to hide anything.
+"""
+from __future__ import annotations
+
+from datetime import date as date_, datetime
+from typing import Any
+
+from pydantic import BaseModel
+
+from app.models.enums import ALL_MARKETS, GUEST_VISIBLE_MARKETS
+from app.models.prediction import Prediction
+from app.models.match import Match
+
+
+class PredictionOut(BaseModel):
+    model: str                       # "math" | "ml"
+
+    # ---- score market (always present; guest-visible) ----
+    most_likely_score: str | None = None
+    most_likely_score_prob: float | None = None
+    pred_home_goals: float | None = None
+    pred_away_goals: float | None = None
+
+    # ---- gated markets (None when locked) ----
+    alt_scores: list[dict[str, Any]] | None = None
+    prob_home_win: float | None = None
+    prob_draw: float | None = None
+    prob_away_win: float | None = None
+    pred_1x2: str | None = None
+    over_under: dict[str, Any] | None = None
+    prob_btts_yes: float | None = None
+    prob_btts_no: float | None = None
+    pred_corners: float | None = None
+    corners_over: dict[str, Any] | None = None
+    pred_cards: float | None = None
+    cards_over: dict[str, Any] | None = None
+    prob_red_card: float | None = None
+    confidence: float | None = None
+
+    # ---- access metadata (for the UI) ----
+    locked: bool = False             # True => gated markets withheld
+    visible_markets: list[str] = []
+    locked_markets: list[str] = []
+
+    @classmethod
+    def from_model(cls, pred: Prediction, *, full: bool) -> "PredictionOut":
+        base = dict(
+            model=pred.model,
+            most_likely_score=pred.most_likely_score,
+            most_likely_score_prob=pred.most_likely_score_prob,
+            pred_home_goals=pred.pred_home_goals,
+            pred_away_goals=pred.pred_away_goals,
+        )
+        if not full:
+            return cls(
+                **base,
+                locked=True,
+                visible_markets=list(GUEST_VISIBLE_MARKETS),
+                locked_markets=[m for m in ALL_MARKETS if m not in GUEST_VISIBLE_MARKETS],
+            )
+        return cls(
+            **base,
+            alt_scores=pred.alt_scores,
+            prob_home_win=pred.prob_home_win,
+            prob_draw=pred.prob_draw,
+            prob_away_win=pred.prob_away_win,
+            pred_1x2=pred.pred_1x2,
+            over_under=pred.over_under,
+            prob_btts_yes=pred.prob_btts_yes,
+            prob_btts_no=pred.prob_btts_no,
+            pred_corners=pred.pred_corners,
+            corners_over=pred.corners_over,
+            pred_cards=pred.pred_cards,
+            cards_over=pred.cards_over,
+            prob_red_card=pred.prob_red_card,
+            confidence=pred.confidence,
+            locked=False,
+            visible_markets=list(ALL_MARKETS),
+            locked_markets=[],
+        )
+
+
+class MatchOut(BaseModel):
+    id: int
+    fixture_id: str
+    league: str
+    country: str | None = None
+    season: str | None = None
+    home_team: str
+    away_team: str
+    match_date: date_
+    kickoff_utc: datetime | None = None
+    status: str
+    home_score: int | None = None
+    away_score: int | None = None
+    predictions: list[PredictionOut] = []
+
+    @classmethod
+    def from_model(cls, match: Match, *, full: bool) -> "MatchOut":
+        return cls(
+            id=match.id,
+            fixture_id=match.fixture_id,
+            league=match.league,
+            country=match.country,
+            season=match.season,
+            home_team=match.home_team,
+            away_team=match.away_team,
+            match_date=match.match_date,
+            kickoff_utc=match.kickoff_utc,
+            status=match.status,
+            home_score=match.home_score,
+            away_score=match.away_score,
+            predictions=[
+                PredictionOut.from_model(p, full=full)
+                for p in sorted(match.predictions, key=lambda p: p.model)
+            ],
+        )
+
+
+class PredictionsResponse(BaseModel):
+    """Envelope for the list endpoint — carries the caller's access level."""
+
+    date: date_ | None = None
+    access_level: str
+    is_full_access: bool
+    count: int
+    matches: list[MatchOut]
+
+
+class TrackRecordOut(BaseModel):
+    model: str
+    market: str
+    graded_count: int
+    correct_count: int
+    accuracy: float | None = None
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+
+    @classmethod
+    def from_model(cls, tr) -> "TrackRecordOut":
+        return cls(
+            model=tr.model,
+            market=tr.market,
+            graded_count=tr.graded_count,
+            correct_count=tr.correct_count,
+            accuracy=tr.accuracy,
+            window_start=tr.window_start,
+            window_end=tr.window_end,
+        )
