@@ -1,0 +1,69 @@
+"""Predictions router — list by date and single match, trimmed by access level.
+
+The access context (guest/trial/subscriber/expired) decides `full` once per request;
+the MatchOut/PredictionOut serializers withhold every non-score market when `full` is
+False. No endpoint here requires auth — guests get the trimmed payload.
+"""
+from __future__ import annotations
+
+from datetime import date as date_
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.db import get_db
+from app.core.deps import get_access_context
+from app.models.match import Match
+from app.schemas.prediction import MatchOut, PredictionsResponse
+from app.services.access import AccessContext
+
+router = APIRouter(tags=["predictions"])
+
+
+@router.get("/predictions", response_model=PredictionsResponse)
+async def list_predictions(
+    date: date_ | None = Query(
+        default=None, description="Match day (YYYY-MM-DD). Defaults to the latest day."
+    ),
+    league: str | None = Query(default=None, description="Optional league filter."),
+    db: AsyncSession = Depends(get_db),
+    ctx: AccessContext = Depends(get_access_context),
+) -> PredictionsResponse:
+    # Default to the most recent match day present in the DB.
+    if date is None:
+        date = await db.scalar(select(Match.match_date).order_by(Match.match_date.desc()).limit(1))
+
+    stmt = (
+        select(Match)
+        .where(Match.match_date == date)
+        .options(selectinload(Match.predictions))
+        .order_by(Match.league, Match.kickoff_utc, Match.id)
+    )
+    if league:
+        stmt = stmt.where(Match.league == league)
+
+    matches = list(await db.scalars(stmt)) if date is not None else []
+    full = ctx.is_full_access
+    return PredictionsResponse(
+        date=date,
+        access_level=ctx.level.value,
+        is_full_access=full,
+        count=len(matches),
+        matches=[MatchOut.from_model(m, full=full) for m in matches],
+    )
+
+
+@router.get("/match/{match_id}", response_model=MatchOut)
+async def get_match(
+    match_id: int,
+    db: AsyncSession = Depends(get_db),
+    ctx: AccessContext = Depends(get_access_context),
+) -> MatchOut:
+    match = await db.scalar(
+        select(Match).where(Match.id == match_id).options(selectinload(Match.predictions))
+    )
+    if match is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
+    return MatchOut.from_model(match, full=ctx.is_full_access)
