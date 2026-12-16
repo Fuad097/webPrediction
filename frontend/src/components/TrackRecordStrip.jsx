@@ -5,7 +5,7 @@ import { pct, MODEL_LABEL, MARKET_LABEL } from "../lib/format";
 // Public accuracy, shown to build trust (BUILD_PROMPT Phase 6). Aggregates the
 // /track-record rows into one accuracy tile per market, averaged across models, plus a
 // per-model line. Renders nothing until there is graded data.
-export default function TrackRecordStrip() {
+export default function TrackRecordStrip({ compact = false }) {
   const [rows, setRows] = useState(null);
 
   useEffect(() => {
@@ -31,6 +31,28 @@ export default function TrackRecordStrip() {
     const correct = rs.reduce((s, r) => s + r.correct_count, 0);
     return { market, accuracy: graded ? correct / graded : null, graded };
   });
+
+  // Compact variant: a narrow, stacked card for the right rail of the scores layout.
+  // Same tiles and tokens as the full-width strip — only the framing/grid differs.
+  if (compact) {
+    return (
+      <div className="card overflow-hidden">
+        <div className="border-b border-line p-4">
+          <h2 className="text-sm font-bold text-ink">Track record</h2>
+          <p className="mt-0.5 text-xs text-muted">How often graded predictions were right.</p>
+        </div>
+        <div className="grid grid-cols-2 divide-line">
+          {tiles.map((t) => (
+            <div key={t.market} className="border-b border-r border-line p-4">
+              <div className="tnum font-mono text-2xl font-bold text-ink">{pct(t.accuracy)}</div>
+              <div className="mt-0.5 text-xs text-ink">{MARKET_LABEL[t.market] ?? t.market}</div>
+              <div className="tnum mt-0.5 text-[11px] text-faint">{t.graded} graded</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <section className="shell mt-16">
