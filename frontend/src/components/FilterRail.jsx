@@ -1,0 +1,139 @@
+import { addDays } from "../lib/format";
+import { ArrowLeftIcon, ArrowRightIcon, LockIcon, CheckIcon } from "./icons";
+
+// Left rail of the scores layout: date switcher (‹ Today ›), status tabs and a
+// competition filter, plus a compact access-level badge so the rail still reflects
+// guest / trial / subscriber. Pure structure over existing tokens.
+const STATUS_TABS = [
+  { key: "all", label: "All" },
+  { key: "live", label: "Live" },
+  { key: "scheduled", label: "Upcoming" },
+  { key: "finished", label: "Finished" },
+];
+
+export default function FilterRail({
+  date,
+  onDateChange,
+  status,
+  onStatusChange,
+  league,
+  onLeagueChange,
+  leagues,
+  accessLevel,
+}) {
+  const d = date || new Date().toISOString().slice(0, 10);
+
+  return (
+    <div className="flex flex-col gap-5 lg:sticky lg:top-[72px]">
+      <div>
+        <RailLabel>Date</RailLabel>
+        <div className="flex items-center gap-1">
+          <button
+            className="btn-outline px-2.5"
+            aria-label="Previous day"
+            onClick={() => onDateChange(addDays(d, -1))}
+          >
+            <ArrowLeftIcon size={16} />
+          </button>
+          <button
+            className="btn-outline flex-1"
+            onClick={() => onDateChange(new Date().toISOString().slice(0, 10))}
+          >
+            Today
+          </button>
+          <button
+            className="btn-outline px-2.5"
+            aria-label="Next day"
+            onClick={() => onDateChange(addDays(d, 1))}
+          >
+            <ArrowRightIcon size={16} />
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <RailLabel>Status</RailLabel>
+        <div className="flex flex-wrap gap-1.5">
+          {STATUS_TABS.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => onStatusChange(t.key)}
+              aria-pressed={status === t.key}
+              className={[
+                "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+                status === t.key
+                  ? "border-line bg-surface-2 text-ink"
+                  : "border-transparent text-muted hover:text-ink",
+              ].join(" ")}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <RailLabel>Competition</RailLabel>
+        <div className="card max-h-[40vh] overflow-y-auto p-1">
+          <LeagueItem
+            label="All competitions"
+            active={league === "all"}
+            onClick={() => onLeagueChange("all")}
+          />
+          {leagues.map((l) => (
+            <LeagueItem
+              key={l.name}
+              label={l.name}
+              count={l.count}
+              active={league === l.name}
+              onClick={() => onLeagueChange(l.name)}
+            />
+          ))}
+        </div>
+      </div>
+
+      <AccessBadge level={accessLevel} />
+    </div>
+  );
+}
+
+function RailLabel({ children }) {
+  return <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-faint">{children}</div>;
+}
+
+function LeagueItem({ label, count, active, onClick }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={[
+        "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-150",
+        active ? "bg-surface-2 text-ink" : "text-muted hover:text-ink",
+      ].join(" ")}
+    >
+      <span className="min-w-0 truncate">{label}</span>
+      {count !== undefined && <span className="tnum shrink-0 text-xs text-faint">{count}</span>}
+    </button>
+  );
+}
+
+function AccessBadge({ level }) {
+  const full = level === "subscriber" || level === "trial";
+  const copy =
+    level === "subscriber"
+      ? "Subscriber — full reports unlocked"
+      : level === "trial"
+        ? "Trial active — full reports unlocked"
+        : level === "expired"
+          ? "Trial ended — scores only"
+          : "Guest — predicted scores only";
+
+  return (
+    <div className="flex items-start gap-2 rounded-card border border-line bg-surface px-3 py-2.5 text-xs">
+      <span className={`mt-0.5 shrink-0 ${full ? "text-accent" : "text-muted"}`}>
+        {full ? <CheckIcon size={15} /> : <LockIcon size={15} />}
+      </span>
+      <span className="text-muted">{copy}</span>
+    </div>
+  );
+}
