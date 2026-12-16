@@ -2,161 +2,179 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { addDays, longDate } from "../lib/format";
-import MatchCard from "../components/MatchCard";
+import { longDate } from "../lib/format";
+import MatchRow from "../components/MatchRow";
+import FeaturedStrip from "../components/FeaturedStrip";
+import FilterRail from "../components/FilterRail";
+import FeaturedDetailPanel from "../components/FeaturedDetailPanel";
 import TrackRecordStrip from "../components/TrackRecordStrip";
-import { ArrowLeftIcon, ArrowRightIcon, LockIcon } from "../components/icons";
+import UpsellCard from "../components/UpsellCard";
 
 export default function Home() {
   const { user, isFullAccess, accessLevel } = useAuth();
   const [date, setDate] = useState(null); // null => let the API pick the latest day
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [league, setLeague] = useState("all");
   const [data, setData] = useState(null);
-  const [status, setStatus] = useState("loading");
+  const [loadState, setLoadState] = useState("loading");
 
   useEffect(() => {
     let active = true;
-    setStatus("loading");
+    setLoadState("loading");
     api
       .predictions(date || undefined)
       .then((res) => {
         if (!active) return;
         setData(res);
         if (!date && res.date) setDate(res.date);
-        setStatus("ready");
+        setLoadState("ready");
       })
-      .catch(() => active && setStatus("error"));
+      .catch(() => active && setLoadState("error"));
     return () => {
       active = false;
     };
   }, [date]);
 
-  const grouped = useMemo(() => groupByLeague(data?.matches ?? []), [data]);
+  const allMatches = data?.matches ?? [];
+
+  // Competition list for the rail — stable across status changes, with per-day counts.
+  const leagues = useMemo(() => {
+    const map = new Map();
+    for (const m of allMatches) map.set(m.league, (map.get(m.league) ?? 0) + 1);
+    return [...map.entries()].map(([name, count]) => ({ name, count }));
+  }, [allMatches]);
+
+  const filtered = useMemo(
+    () =>
+      allMatches.filter(
+        (m) =>
+          (statusFilter === "all" || m.status === statusFilter) &&
+          (league === "all" || m.league === league),
+      ),
+    [allMatches, statusFilter, league],
+  );
+
+  const grouped = useMemo(() => groupByLeague(filtered), [filtered]);
+
+  // Top strip prefers upcoming fixtures; the right-rail panel highlights the first match.
+  const featuredStripMatches = useMemo(() => {
+    const upcoming = allMatches.filter((m) => m.status === "scheduled");
+    return (upcoming.length ? upcoming : allMatches).slice(0, 12);
+  }, [allMatches]);
+  const featuredMatch = filtered[0] ?? allMatches[0] ?? null;
 
   return (
     <div>
-      <Hero user={user} />
+      {!user && <Hero />}
 
-      <section className="shell">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-ink">Fixtures</h2>
-            <p className="text-sm text-muted">
-              {date ? longDate(date) : "Latest match day"}
-              {data ? ` · ${data.count} ${data.count === 1 ? "match" : "matches"}` : ""}
-            </p>
-          </div>
-          <DateNav date={date} onChange={setDate} />
-        </div>
+      <FeaturedStrip matches={featuredStripMatches} />
 
-        {!isFullAccess && <UpsellBanner level={accessLevel} />}
-
-        <div className="mt-6">
-          {status === "loading" && <SkeletonGrid />}
-          {status === "error" && (
-            <EmptyState
-              title="Couldn't load predictions"
-              body="The API didn't respond. Check that the backend is running, then try again."
+      <section className="shell py-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[216px_minmax(0,1fr)_320px]">
+          {/* Left rail — filters. Below the list on mobile. */}
+          <aside className="order-2 lg:order-1">
+            <FilterRail
+              date={date}
+              onDateChange={setDate}
+              status={statusFilter}
+              onStatusChange={setStatusFilter}
+              league={league}
+              onLeagueChange={setLeague}
+              leagues={leagues}
+              accessLevel={accessLevel}
             />
-          )}
-          {status === "ready" && (data?.matches?.length ? (
-            <div className="flex flex-col gap-8">
-              {grouped.map(([league, matches]) => (
-                <div key={league}>
-                  <h3 className="mb-3 text-sm font-semibold text-muted">{league}</h3>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {matches.map((m) => (
-                      <MatchCard key={m.id} match={m} />
-                    ))}
-                  </div>
-                </div>
-              ))}
+          </aside>
+
+          {/* Center — the scores table. First on mobile. */}
+          <main className="order-1 min-w-0 lg:order-2">
+            <div className="mb-4 flex items-end justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold text-ink">Predictions</h1>
+                <p className="text-sm text-muted">
+                  {date ? longDate(date) : "Latest match day"}
+                  {` · ${filtered.length} ${filtered.length === 1 ? "match" : "matches"}`}
+                </p>
+              </div>
             </div>
-          ) : (
-            <EmptyState
-              title="No fixtures for this day"
-              body="Nothing is loaded for this date yet. Try another day, or run the ingest to load a sample."
-            />
-          ))}
+
+            {loadState === "loading" && <SkeletonList />}
+            {loadState === "error" && (
+              <EmptyState
+                title="Couldn't load predictions"
+                body="The API didn't respond. Check that the backend is running, then try again."
+              />
+            )}
+            {loadState === "ready" &&
+              (grouped.length ? (
+                <div className="flex flex-col gap-6">
+                  {grouped.map(([leagueName, matches]) => (
+                    <div key={leagueName}>
+                      <div className="mb-2 flex items-center justify-between">
+                        <h2 className="text-sm font-semibold text-muted">{leagueName}</h2>
+                        <span className="tnum text-xs text-faint">{matches.length}</span>
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        {matches.map((m) => (
+                          <MatchRow key={m.id} match={m} />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  title="No fixtures match these filters"
+                  body="Try another day, clear the competition or status filter, or run the ingest to load a sample."
+                />
+              ))}
+          </main>
+
+          {/* Right rail — featured detail, track record, upsell. */}
+          <aside className="order-3 flex flex-col gap-5 lg:order-3">
+            {loadState === "ready" && featuredMatch && (
+              <FeaturedDetailPanel match={featuredMatch} />
+            )}
+            <TrackRecordStrip compact />
+            {!isFullAccess && <UpsellCard />}
+          </aside>
         </div>
       </section>
-
-      <TrackRecordStrip />
     </div>
   );
 }
 
-function Hero({ user }) {
+function Hero() {
   return (
-    <section className="shell pb-10 pt-12 sm:pt-16">
+    <section className="shell pb-8 pt-10 sm:pt-12">
       <div className="max-w-2xl">
         <span className="tag">Updated daily · ~30 leagues</span>
-        <h1 className="mt-4 text-4xl font-bold leading-[1.05] tracking-tight text-ink sm:text-5xl">
+        <h1 className="mt-4 text-3xl font-bold leading-[1.05] tracking-tight text-ink sm:text-4xl">
           Read the match before kickoff.
         </h1>
-        <p className="mt-4 text-lg leading-relaxed text-muted">
+        <p className="mt-3 text-base leading-relaxed text-muted">
           Two models — statistical and machine-learning — call every fixture: the likely
           score, the winner, goals, both-teams-to-score, corners and cards. The track
           record stays in the open.
         </p>
-        {!user && (
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <Link to="/register" className="btn-accent">
-              Start 3 days free
-            </Link>
-            <Link to="/pricing" className="btn-outline">
-              See pricing
-            </Link>
-            <span className="text-sm text-faint">No card for the trial.</span>
-          </div>
-        )}
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <Link to="/register" className="btn-accent">
+            Start 3 days free
+          </Link>
+          <Link to="/pricing" className="btn-outline">
+            See pricing
+          </Link>
+          <span className="text-sm text-faint">No card for the trial.</span>
+        </div>
       </div>
     </section>
   );
 }
 
-function DateNav({ date, onChange }) {
-  const d = date || new Date().toISOString().slice(0, 10);
+function SkeletonList() {
   return (
-    <div className="flex items-center gap-1">
-      <button className="btn-outline px-2.5" aria-label="Previous day" onClick={() => onChange(addDays(d, -1))}>
-        <ArrowLeftIcon size={16} />
-      </button>
-      <button className="btn-outline" onClick={() => onChange(new Date().toISOString().slice(0, 10))}>
-        Today
-      </button>
-      <button className="btn-outline px-2.5" aria-label="Next day" onClick={() => onChange(addDays(d, 1))}>
-        <ArrowRightIcon size={16} />
-      </button>
-    </div>
-  );
-}
-
-function UpsellBanner({ level }) {
-  return (
-    <div className="card mt-5 flex flex-col gap-3 border-accent/40 bg-surface-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 text-accent">
-          <LockIcon size={18} />
-        </span>
-        <p className="text-sm text-ink">
-          {level === "expired" ? "Your free trial has ended." : "You're seeing predicted scores only."}{" "}
-          <span className="text-muted">
-            Unlock the winner, goals, BTTS, corners and cards for every match.
-          </span>
-        </p>
-      </div>
-      <Link to={level === "guest" ? "/register" : "/pricing"} className="btn-accent shrink-0">
-        {level === "guest" ? "Start free trial" : "Subscribe"}
-      </Link>
-    </div>
-  );
-}
-
-function SkeletonGrid() {
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="card h-[150px] animate-pulse bg-surface-2" />
+    <div className="flex flex-col gap-2">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="card h-[68px] animate-pulse bg-surface-2" />
       ))}
     </div>
   );
