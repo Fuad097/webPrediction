@@ -47,6 +47,29 @@ export function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
+// Drop a trailing club suffix, then abbreviate: short code for chips, initials for crests.
+function strip(name) {
+  return (name || "").replace(/\s+(FC|CF|SC|AC|AFC|CD|SV|BK)$/i, "").trim();
+}
+
+export function teamShort(name, len = 3) {
+  const cleaned = strip(name);
+  if (!cleaned) return "";
+  const words = cleaned.split(/\s+/);
+  const base = words.length > 1 ? words[words.length - 1] : words[0];
+  return base.slice(0, len).toUpperCase();
+}
+
+export function teamInitials(name) {
+  const cleaned = strip(name);
+  if (!cleaned) return "?";
+  const words = cleaned.split(/\s+/);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+export const STATUS_LABEL = { scheduled: "Upcoming", live: "Live", finished: "Finished" };
+
 export const MODEL_LABEL = { math: "Statistical", ml: "Machine learning" };
 
 export const MARKET_LABEL = {
