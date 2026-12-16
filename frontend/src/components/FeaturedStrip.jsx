@@ -1,0 +1,54 @@
+import { Link } from "react-router-dom";
+import { kickoffTime, teamShort } from "../lib/format";
+
+// Sofascore-style featured strip: a horizontal, scrollable rail of match chips sitting
+// above the scores layout. Each chip shows the two team short codes and either the
+// predicted score (when a prediction exists) or the kickoff time. Tokens only.
+export default function FeaturedStrip({ matches }) {
+  if (!matches || matches.length === 0) return null;
+
+  return (
+    <div className="border-b border-line bg-surface">
+      <div className="shell py-3">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          {matches.map((m) => (
+            <Chip key={m.id} match={m} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Chip({ match }) {
+  const preds = match.predictions ?? [];
+  const lead = preds.find((p) => p.model === "math") ?? preds[0];
+  const score = lead?.most_likely_score;
+  const live = match.status === "live";
+
+  return (
+    <Link
+      to={`/match/${match.id}`}
+      className="flex w-40 shrink-0 flex-col gap-1.5 rounded-card border border-line bg-surface-2 px-3 py-2 transition-colors duration-150 hover:border-faint"
+    >
+      <div className="flex items-center justify-between text-[11px]">
+        <span className="truncate pr-1 text-faint">{match.league}</span>
+        {live ? (
+          <span className="flex items-center gap-1 font-semibold text-loss">
+            <span className="h-1.5 w-1.5 rounded-full bg-loss" />
+            Live
+          </span>
+        ) : (
+          <span className="tnum font-mono text-faint">{kickoffTime(match.kickoff_utc) ?? ""}</span>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-[13px] font-semibold text-ink">{teamShort(match.home_team)}</div>
+          <div className="truncate text-[13px] font-semibold text-ink">{teamShort(match.away_team)}</div>
+        </div>
+        <span className="tnum shrink-0 font-mono text-base font-bold text-ink">{score ?? "–"}</span>
+      </div>
+    </Link>
+  );
+}
