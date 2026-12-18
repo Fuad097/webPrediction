@@ -25,7 +25,8 @@ pandas==2.2.3                     # parse / normalise the prediction CSVs
 
 # ---- Background jobs ----
 celery[redis]==5.4.0
-redis==5.2.1
+kombu==5.3.7                      # pin the broker lib: unpinned it floats to 5.7.0, which demands redis-py>=6.1.0
+redis==4.6.0                      # kombu 5.3.x's redis transport requires redis-py<5.0
 
 # ---- Payments ----
 stripe==11.4.0
