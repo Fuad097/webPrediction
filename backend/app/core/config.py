@@ -49,10 +49,20 @@ class Settings(BaseSettings):
     predictions_s3_bucket: str = ""
     aws_region: str = "us-east-1"
     predictions_s3_prefix: str = ""
-    predictions_latest_key: str = "latest_predictions.csv"
-    predictions_graded_key: str = "graded_predictions.csv"
+    predictions_latest_key: str = "predictions.csv"
+    predictions_graded_key: str = "track_record.csv"
     predictions_log_key: str = "prediction_log.csv"
+    predictions_manifest_key: str = "manifest.json"
     ingest_local_csv: str = ""
+    # Sidecar file recording the sha256 of each file last ingested, so an unchanged file
+    # (per the S3 manifest) is skipped next run. Best-effort: if it is unwritable the
+    # ingest still runs, just without the skip optimisation.
+    ingest_state_file: str = ".ingest_state.json"
+    # AWS credentials. Prefer an IAM role in deploy (leave these blank and boto3 uses
+    # the role); set them for local dev. pydantic-settings does NOT export .env values
+    # to os.environ, so boto3 only sees creds that are declared here.
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
 
     # ---- Payments ----
     stripe_secret_key: str = ""

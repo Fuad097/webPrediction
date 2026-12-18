@@ -20,8 +20,9 @@ class Match(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    # Natural key from the source CSV (`fixture_id`). Unique so ingest can upsert.
-    fixture_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    # Natural key from the source CSV (the real feed's `match_id` slug — up to ~80 chars
+    # of league/date/team). Unique so ingest can upsert.
+    fixture_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
 
     league: Mapped[str] = mapped_column(String(128), index=True)
     league_id: Mapped[str | None] = mapped_column(String(64), nullable=True)

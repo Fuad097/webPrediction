@@ -11,6 +11,7 @@ environment / IAM role as usual. Nothing in this module logs secrets.
 from __future__ import annotations
 
 import io
+import json
 import logging
 from dataclasses import dataclass
 
@@ -19,6 +20,12 @@ import pandas as pd
 from app.core.config import settings
 
 log = logging.getLogger("ingest.source")
+
+
+def with_prefix(key: str) -> str:
+    """Prepend the configured S3 prefix to a bare object key."""
+    prefix = settings.predictions_s3_prefix or ""
+    return f"{prefix}{key}" if prefix else key
 
 
 @dataclass(frozen=True)
@@ -44,7 +51,15 @@ def read_local(path: str) -> LoadedCsv:
 def _s3_client():
     import boto3  # imported lazily so tests/dev without boto3 config still import
 
-    return boto3.client("s3", region_name=settings.aws_region or None)
+    kwargs: dict[str, str] = {}
+    if settings.aws_region:
+        kwargs["region_name"] = settings.aws_region
+    # Explicit creds only when configured; otherwise boto3 falls back to its usual
+    # chain (env vars, shared config, IAM role).
+    if settings.aws_access_key_id and settings.aws_secret_access_key:
+        kwargs["aws_access_key_id"] = settings.aws_access_key_id
+        kwargs["aws_secret_access_key"] = settings.aws_secret_access_key
+    return boto3.client("s3", **kwargs)
 
 
 def _newest_key(client, bucket: str, prefix: str) -> str:
@@ -77,7 +92,7 @@ def read_s3(key: str | None = None) -> LoadedCsv:
 
     resolved = key or settings.predictions_latest_key
     if resolved:
-        obj_key = f"{prefix}{resolved}" if prefix else resolved
+        obj_key = with_prefix(resolved)
     else:
         # No fixed key: pick the newest object under the prefix.
         obj_key = _newest_key(client, bucket, prefix)
@@ -117,3 +132,30 @@ def load_graded(file: str | None = None) -> LoadedCsv | None:
             log.warning("graded file not found in S3; skipping track-record refresh")
             return None
     return None
+
+
+def read_manifest() -> dict[str, str] | None:
+    """Return `{s3_key: sha256}` from the bucket's manifest, or None if unavailable.
+
+    The bot writes a `manifest.json` listing every output file with its sha256. We use it
+    to skip re-ingesting a file whose sha256 has not changed since the last run. Any
+    problem (no manifest, bad JSON, no creds) degrades gracefully to "no skipping".
+    """
+    bucket = settings.predictions_s3_bucket
+    if not bucket or not settings.predictions_manifest_key:
+        return None
+    key = with_prefix(settings.predictions_manifest_key)
+    try:
+        resp = _s3_client().get_object(Bucket=bucket, Key=key)
+        data = json.loads(resp["Body"].read())
+    except Exception as exc:  # noqa: BLE001 — manifest is an optimisation, never fatal
+        log.info("no usable manifest at s3://%s/%s (%s); ingesting all files", bucket, key, exc)
+        return None
+    out = {
+        f["key"]: f["sha256"]
+        for f in data.get("files", [])
+        if f.get("key") and f.get("sha256")
+    }
+    if out:
+        log.info("manifest %s lists %d files with sha256", key, len(out))
+    return out or None

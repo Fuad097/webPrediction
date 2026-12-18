@@ -29,11 +29,13 @@ celery_app.conf.update(
     enable_utc=True,
 )
 
-# Run shortly after the bot's 21:00 America/Toronto run (give it time to upload to S3).
+# Run ~30 min after the bot's 21:00 America/Toronto run, giving it time to upload to S3.
+# crontab() is evaluated in celery_app.conf.timezone (America/Toronto), so this is 21:30
+# local year-round (DST handled by the tz database).
 celery_app.conf.beat_schedule = {
     "ingest-daily": {
         "task": "app.worker.ingest_daily",
-        "schedule": crontab(hour=22, minute=0),
+        "schedule": crontab(hour=21, minute=30),
     }
 }
 

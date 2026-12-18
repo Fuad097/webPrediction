@@ -8,7 +8,7 @@ frontend.
 
 > Scope: Phases 1–6 (a working app in local/dev). Deploy/AWS/monitoring are Phases 7–9
 > and intentionally out of scope. The code is kept 12-factor / env-based so those are easy
-> later. The data contract is **provisional** until a real S3 sample lands — see
+> later. The schema is reconciled against the **real S3 feed** — see
 > [`docs/DATA_CONTRACT.md`](docs/DATA_CONTRACT.md).
 
 ## Access model (enforced server-side)
@@ -99,14 +99,21 @@ npm run dev                      # http://localhost:5173
 
 ## Ingest (S3 → Postgres)
 
-`python -m app.ingest.run` downloads `latest_predictions.csv` from S3 (bucket/region/prefix
-from env), upserts matches + predictions on their natural keys (idempotent), and refreshes
-the track record from the graded file. For dev, `--file <path>` / `INGEST_LOCAL_CSV` reads a
-local CSV instead. Celery beat (`app.worker`) runs it daily at 22:00 America/Toronto.
+`make ingest` (or `python -m app.ingest.run`) downloads `predictions.csv` + `track_record.csv`
+from S3 (`s3://<bucket>/<prefix>`), upserts matches + predictions on their natural key (the
+`match_id` slug, idempotent), refreshes the per-(model, market) track record, and prints the
+row counts. The large `all_predictions.csv` is **not** ingested. For dev, `make ingest-sample`
+(or `--file <path>` / `INGEST_LOCAL_CSV`) reads a local CSV instead. Celery beat (`app.worker`)
+runs it daily at **21:30 America/Toronto** — ~30 min after the bot's 21:00 run.
 
-Source config: `PREDICTIONS_S3_BUCKET`, `AWS_REGION`, `PREDICTIONS_S3_PREFIX`,
-`PREDICTIONS_LATEST_KEY` (blank → newest object under the prefix). AWS credentials come
-from the environment or an IAM role — never hard-coded.
+Source config (`backend/.env`): `PREDICTIONS_S3_BUCKET`, `AWS_REGION`, `PREDICTIONS_S3_PREFIX`,
+`PREDICTIONS_LATEST_KEY` (blank → newest object under the prefix), `PREDICTIONS_GRADED_KEY`,
+`PREDICTIONS_MANIFEST_KEY`. AWS credentials come from `AWS_ACCESS_KEY_ID` /
+`AWS_SECRET_ACCESS_KEY` (local dev) or an IAM role (deploy) — never committed.
+
+**Manifest skip:** when `manifest.json` is present its per-file `sha256` is compared with the
+last run (recorded in `backend/.ingest_state.json`, git-ignored); a file whose sha256 is
+unchanged is skipped. Force a full re-ingest with `python -m app.ingest.run --no-manifest`.
 
 ## Payments
 
@@ -133,5 +140,4 @@ expired), the auth flow, and the billing state sync + webhook access flip.
 
 - Exact subscription prices + currency.
 - A local AZ payment method (m10 / bank gateway / USDT) — added later as another provider.
-- S3 bucket name/region/prefix and the AWS role the site reads with.
-- A real sample CSV from S3 to lock the ~73-column schema (Phase 1 stays provisional).
+- The deploy-time AWS role the site reads S3 with (local dev uses access keys in `.env`).

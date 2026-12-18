@@ -1,189 +1,199 @@
-# Data Contract — Football Predictor (Phase 1, PROVISIONAL)
+# Data Contract — Football Predictor
 
-> **Status: PROVISIONAL.** This contract is reconstructed from the documented
-> behaviour of the separate `football-predictor` ML pipeline (a private repo we do
-> **not** read or run). The real CSVs are delivered to an **AWS S3 bucket**; a sample
-> has **not** yet been obtained. Every column name, type, and market mapping below is a
-> best-effort guess to be **reconciled against a real S3 sample** before the schema is
-> locked. See the [TO CONFIRM](#to-confirm-against-a-real-s3-sample) section at the end.
+> **Status: REAL.** Reconciled against a live pull from the production S3 bucket on
+> **2026-12-17** (manifest `schema_version` `1.0.0`). Column names, types and the
+> market mapping below match the actual `predictions.csv` and `track_record.csv`. The
+> ingest layer stays drift-tolerant (typed core columns + a JSON `extra` catch-all), so a
+> new column is absorbed automatically and only a genuinely new market needs code.
 
-## 1. Source files (delivered to S3)
+## 1. Source (AWS S3)
 
-The bot runs daily at **21:00 America/Toronto** on GitHub Actions and writes these files.
-The **website only reads them from S3** (never from GitHub, never the private repo).
+The bot runs daily at **21:00 America/Toronto** and uploads its output to S3. The website
+reads **only** from S3 (never GitHub, never the private bot repo).
 
-| File | Grain (one row per…) | Purpose |
-|------|----------------------|---------|
-| `latest_predictions.csv` | match × model (~73 columns) | Current day's predictions, all markets, both models |
-| `prediction_log.csv` | prediction made (append-only) | Historical record of every prediction emitted |
-| `graded_predictions.csv` | prediction graded vs. result | Track record / accuracy once matches finished |
+- Bucket: `football-predictor-data-8352586` · Region: `ca-central-1` · Prefix: `latest/`
 
-Two models produce a row each per match:
+| Key (under `latest/`) | Ingested? | Grain | Purpose |
+|-----------------------|-----------|-------|---------|
+| `predictions.csv` | **YES** | match × model (113 cols) | Current week's predictions, all markets, both models |
+| `track_record.csv` | **YES** | graded prediction (28 cols) | Per-prediction grading vs. result → accuracy |
+| `manifest.json` | read-only | — | File list + per-file `sha256` (used to skip unchanged files) |
+| `all_predictions.csv` | **NO** | — | Full history (~70 MB) — deliberately **not** ingested |
+| `predictions.json` | no | — | JSON mirror of predictions (site uses the CSV) |
+| `weeks.json` | no | — | Week index for the bot's own site |
 
-- **`model_math`** — statistical: Poisson / Dixon–Coles for score distribution, Elo for strength.
-- **`model_ml`** — machine learning: LightGBM gradient-boosted trees.
+Two models emit one row each per match (the `model` column):
 
-> The ~73-column width of `latest_predictions.csv` is explained by: identity/fixture fields,
-> then **per-market** probability columns, most of which come in families (e.g. one column per
-> over/under line, one per scoreline in the top-N most-likely scores). The grouping below is the
-> contract we build the DB from; exact column spellings are TO CONFIRM.
+- **`math`** — statistical: Poisson / Dixon–Coles for the score distribution, Elo for strength.
+- **`ml`** — machine learning: gradient-boosted trees (HistGradientBoosting).
 
----
+### `manifest.json`
 
-## 2. Column groups — `latest_predictions.csv`
+```jsonc
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-17T23:28:28+00:00",
+  "git_sha": "…", "week": "2026-W51",
+  "week_start": "2026-12-14", "week_end": "2026-12-20",
+  "prefix": "latest/", "cache_control": "max-age=300", "run_url": "https://…",
+  "files": [ { "key": "latest/predictions.csv", "bytes": 929881,
+               "sha256": "069f…", "content_type": "text/csv" }, … ],
+  "missing": []
+}
+```
 
-Types: `str`, `int`, `float` (probabilities are floats in **0.0–1.0** unless noted), `datetime`
-(ISO 8601, UTC unless a tz is given), `date` (YYYY-MM-DD).
-
-### 2.1 Identity / fixture
-| Column (provisional) | Type | Notes |
-|----------------------|------|-------|
-| `fixture_id` | int/str | Natural key for a match. **Primary join key.** |
-| `date` | date | Match date (local or UTC — TO CONFIRM). |
-| `kickoff_utc` | datetime | Kickoff in UTC. May be `kickoff` + tz instead. |
-| `league` | str | League name or code. |
-| `league_id` | int/str | Stable league identifier (if present). |
-| `country` | str | Country of the league. |
-| `season` | str/int | Season label. |
-| `home_team` | str | Home side. |
-| `away_team` | str | Away side. |
-| `home_team_id` | int/str | Stable team id (if present). |
-| `away_team_id` | int/str | Stable team id (if present). |
-| `status` | str | Scheduled / live / finished (if present). |
-| `model` | str | `math` or `ml` — **together with `fixture_id` forms the natural key.** |
-
-### 2.2 Most-likely score (guest-visible)
-| Column (provisional) | Type | Market | Notes |
-|----------------------|------|--------|-------|
-| `pred_home_goals` | float/int | Score | Expected/most-likely home goals. |
-| `pred_away_goals` | float/int | Score | Expected/most-likely away goals. |
-| `most_likely_score` | str | Score | e.g. `"1-1"`. **The only field guests see.** |
-| `most_likely_score_prob` | float | Score | Probability of that exact scoreline. |
-| `score_2_*`, `score_3_*` | str/float | Score | 2nd/3rd most-likely scorelines + probs (families). |
-
-### 2.3 1X2 — match winner
-| Column (provisional) | Type | Market |
-|----------------------|------|--------|
-| `prob_home_win` | float | 1X2 |
-| `prob_draw` | float | 1X2 |
-| `prob_away_win` | float | 1X2 |
-| `pred_1x2` | str | 1X2 (argmax label: `1`/`X`/`2`) |
-
-### 2.4 Over/Under goals (0.5 – 4.5)
-One pair of columns per line. Lines: **0.5, 1.5, 2.5, 3.5, 4.5**.
-| Column (provisional) | Type | Market |
-|----------------------|------|--------|
-| `prob_over_0_5` … `prob_over_4_5` | float | O/U goals |
-| `prob_under_0_5` … `prob_under_4_5` | float | O/U goals |
-
-### 2.5 BTTS — both teams to score
-| Column (provisional) | Type | Market |
-|----------------------|------|--------|
-| `prob_btts_yes` | float | BTTS |
-| `prob_btts_no` | float | BTTS |
-
-### 2.6 Corners
-| Column (provisional) | Type | Market | Notes |
-|----------------------|------|--------|-------|
-| `pred_corners` | float | Corners | Expected total corners. |
-| `prob_corners_over_*` | float | Corners | Over lines (e.g. 8.5, 9.5, 10.5) — TO CONFIRM lines. |
-
-### 2.7 Cards
-| Column (provisional) | Type | Market | Notes |
-|----------------------|------|--------|-------|
-| `pred_cards` | float | Cards | Expected total cards (yellow-equiv). |
-| `prob_cards_over_*` | float | Cards | Over lines (e.g. 3.5, 4.5) — TO CONFIRM lines. |
-
-### 2.8 Red card
-| Column (provisional) | Type | Market |
-|----------------------|------|--------|
-| `prob_red_card` | float | Red card (probability at least one red shown) |
-
-### 2.9 Model meta (optional)
-| Column (provisional) | Type | Notes |
-|----------------------|------|-------|
-| `confidence` | float | Model's own confidence, if emitted. |
-| `generated_at` | datetime | When the row was produced. |
+The ingest reads each file's `sha256` and skips re-ingesting a file whose sha256 is
+unchanged since the last run (state in `backend/.ingest_state.json`).
 
 ---
 
-## 3. `prediction_log.csv` (append-only history)
+## 2. `predictions.csv` — columns (113)
 
-Superset of the identity + prediction fields above, plus **when** the prediction was made.
-Used to reconstruct history and to join against results for grading.
+**Probabilities are percentages in `0–100`** (e.g. `home_win_pct = 43.17`). The ingest
+normalises every `*_pct` to a `0.0–1.0` float (`columns.to_prob`). Types: `str`, `int`,
+`float`, `datetime` (ISO 8601, UTC).
 
-| Column (provisional) | Type | Notes |
-|----------------------|------|-------|
-| `logged_at` | datetime | When this prediction row was recorded. |
-| `fixture_id` | int/str | Join key. |
-| `model` | str | `math` / `ml`. |
-| *(market fields)* | — | Same families as §2. |
+### 2.1 Identity / fixture → `matches`
+| Column | Type | Maps to | Notes |
+|--------|------|---------|-------|
+| `match_id` | str | `Match.fixture_id` | **Natural key**, slug `league:date:home:away` (≤ ~80 chars). |
+| `api_fixture_id` | int | `extra` | Upstream API fixture id. |
+| `league_id` | str | `Match.league_id` **and** `Match.league` | e.g. `isr_premier_league`. No separate display name / country in the feed. |
+| `season` | str | `Match.season` | e.g. `2026-27`. |
+| `match_date` | datetime | `Match.match_date` (date) **and** `Match.kickoff_utc` (full ts) | Tz-aware kickoff, e.g. `2026-12-18 12:00:00+00:00`. |
+| `home_team`, `away_team` | str | `Match.home_team` / `away_team` | Display names. |
+| `model` | str | `Prediction.model` | `math` \| `ml`; with `match_id` forms the prediction key. |
+| `marker` | str | `extra` | UI marker emoji (🔵 math / 🔴 ml). |
+| `model_version` | str | `extra` | Exact model build string. |
+| `predicted_at` | datetime | `Prediction.generated_at` | When the row was produced. |
 
-## 4. `graded_predictions.csv` (track record)
+> The feed has **no** `status`, `home_score`, `away_score` columns (predictions are for
+> upcoming fixtures). Ingested matches default to `status = "scheduled"`; final scores live
+> in `track_record.csv`.
 
-A prediction row joined to the **actual result**, with a correctness verdict per market.
-This is the source for `track_record`.
+### 2.2 Most-likely score (guest-visible) → `Prediction`
+| Column | Type | Maps to |
+|--------|------|---------|
+| `most_likely_score` | str (`"1-1"`) | `most_likely_score` |
+| `top_scores` | str | `most_likely_score_prob` (first entry) + `alt_scores` (rest) |
+| `exp_home_goals`, `exp_away_goals` | float | `pred_home_goals`, `pred_away_goals` |
 
-| Column (provisional) | Type | Notes |
-|----------------------|------|-------|
-| `fixture_id` | int/str | Join key. |
-| `model` | str | `math` / `ml`. |
-| `market` | str | Which market this grade is for (`1x2`, `ou_2_5`, `btts`, …). |
-| `predicted` | str | Predicted outcome label. |
-| `actual` | str | Actual outcome label. |
-| `correct` | int/bool | 1 if the prediction was right. |
-| `graded_at` | datetime | When grading happened. |
-| `home_score` / `away_score` | int | Final score. |
+`top_scores` packs the ranked list as `"1-1:13.6|1-0:11.6|0-0:9.9"` (score:percent). The
+first entry's probability becomes `most_likely_score_prob`; ranks 2..N become
+`alt_scores = [{"score": "1-0", "prob": 0.116}, …]`.
 
-> The graded file may instead be **wide** (one row per fixture×model with a `*_correct` flag per
-> market) rather than **long** (one row per fixture×model×market). The ingest layer (Phase 3)
-> normalises whichever shape arrives into the long `track_record` aggregation. **TO CONFIRM.**
+### 2.3 1X2 — match winner → `Prediction`
+| Column | Type | Maps to |
+|--------|------|---------|
+| `home_win_pct`, `draw_pct`, `away_win_pct` | float (pct) | `prob_home_win`, `prob_draw`, `prob_away_win` |
+| *(derived)* | str | `pred_1x2` — argmax `1`/`X`/`2` (no source column) |
+
+### 2.4 Over/Under goals → `Prediction.over_under` (JSON `{line: {over, under}}`)
+`over_0_5_pct`/`under_0_5_pct` … `over_4_5_pct`/`under_4_5_pct` (lines **0.5–4.5**).
+
+### 2.5 BTTS — both teams to score → `Prediction`
+| Column | Type | Maps to |
+|--------|------|---------|
+| `btts_yes_pct` | float (pct) | `prob_btts_yes` |
+| *(derived)* | float | `prob_btts_no` = 1 − yes (no source column) |
+
+### 2.6 Corners → `Prediction`
+| Column | Type | Maps to |
+|--------|------|---------|
+| `exp_total_corners` | float | `pred_corners` |
+| `corners_over_7_5_pct` … `corners_over_11_5_pct` | float (pct) | `corners_over` (JSON `{line: prob}`) |
+| `corners_under_*`, `exp_home_corners`, `exp_away_corners`, `home_corners_over_*`, `away_corners_over_*` | float | `extra` |
+
+### 2.7 Cards → `Prediction`
+| Column | Type | Maps to |
+|--------|------|---------|
+| `exp_total_cards` | float | `pred_cards` |
+| `cards_over_2_5_pct` … `cards_over_5_5_pct` | float (pct) | `cards_over` (JSON `{line: prob}`) |
+| `cards_under_*`, `exp_home_cards`, `exp_away_cards`, `home_cards_over_*`, `away_cards_over_*` | float | `extra` |
+
+### 2.8 Red card → `Prediction`
+| Column | Type | Maps to |
+|--------|------|---------|
+| `red_card_pct` | float (pct) | `prob_red_card` |
+
+### 2.9 Everything else → `Prediction.extra` (JSON catch-all)
+Captured as-is for later use, not yet promoted to typed columns:
+
+- **Double chance:** `dc_1x_pct`, `dc_12_pct`, `dc_x2_pct`
+- **Half-time:** `ht_home_win_pct`, `ht_draw_pct`, `ht_away_win_pct`, `exp_ht_home_goals`,
+  `exp_ht_away_goals`, `ht_most_likely_score`, `ht_over_0_5_pct … ht_over_4_5_pct`, `ht_basis`
+- **Asian handicap (home):** `ah_home_m2_5_pct … ah_home_2_5_pct` (0.25 steps)
+- **Team goals:** `home_over_0_5_goals_pct … home_over_3_5_goals_pct`, `away_over_*_goals_pct`
+- **Misc:** `exp_total_goals`, `cards_basis`, `corners_basis`, `notes`, `drivers`
+  (ML feature contributions JSON), `marker`, `model_version`, `api_fixture_id`
 
 ---
 
-## 5. Market → column map (what the DB and API group by)
+## 3. `track_record.csv` — columns (28) → `track_record`
 
-| Market key (ours) | Guest sees? | Source columns (provisional) |
-|-------------------|-------------|------------------------------|
-| `score` | **YES** | `most_likely_score`, `most_likely_score_prob`, `pred_home_goals`, `pred_away_goals` |
-| `winner_1x2` | no | `prob_home_win`, `prob_draw`, `prob_away_win`, `pred_1x2` |
-| `over_under` | no | `prob_over_*`, `prob_under_*` |
-| `btts` | no | `prob_btts_yes`, `prob_btts_no` |
-| `corners` | no | `pred_corners`, `prob_corners_over_*` |
-| `cards` | no | `pred_cards`, `prob_cards_over_*` |
-| `red_card` | no | `prob_red_card` |
-| `track_record` | no | from `graded_predictions.csv` |
+**Wide shape:** one row per graded (match × model), with a boolean verdict per market.
+The ingest aggregates to per-`(model, market)` counts and refreshes the whole table each
+run (idempotent).
 
-**Access rule (enforced server-side, Phase 4):** guests and expired-trial users get **only** the
+| Column | Type | Notes |
+|--------|------|-------|
+| `match_id` | str | Fixture slug (join key; not stored on `track_record`). |
+| `league_id`, `match_date`, `home_team`, `away_team` | — | Context. |
+| `model` | str | `math` \| `ml`. |
+| `model_version`, `predicted_at` | — | Provenance. |
+| `result` | str | Actual 1X2 outcome `H`/`D`/`A`. |
+| `home_goals`, `away_goals` | int | Final score. |
+| `home_win_pct`, `draw_pct`, `away_win_pct` | float | Probs at prediction time. |
+| `predicted_outcome` | str | `H`/`D`/`A`. |
+| `p_actual_outcome`, `log_loss`, `brier` | float | Calibration metrics. |
+| `outcome_correct` | bool | **Market verdict** → `outcome`. |
+| `over_1_5_correct`, `over_2_5_correct`, `over_3_5_correct` | bool | → `over_1_5` / `over_2_5` / `over_3_5`. |
+| `btts_correct` | bool | → `btts`. |
+| `score_top1_hit`, `score_top3_hit` | bool/NaN | → `score_top1` / `score_top3` (NaN = ungraded, skipped). |
+| `goals_error`, `corners_error`, `cards_error` | float | Regression errors (not aggregated into accuracy). |
+
+**Aggregation:** every `*_correct` / `*_hit` column is a market verdict. For each
+`(model, market)` the ingest counts graded rows and correct rows →
+`graded_count`, `correct_count`, `accuracy = correct/graded`. Markets produced:
+`outcome`, `over_1_5`, `over_2_5`, `over_3_5`, `btts`, `score_top1`, `score_top3`
+(× 2 models = 14 rows).
+
+---
+
+## 4. Market → column map
+
+| Market key (ours) | Guest sees? | Source columns |
+|-------------------|-------------|----------------|
+| `score` | **YES** | `most_likely_score`, `top_scores`, `exp_home_goals`, `exp_away_goals` |
+| `winner_1x2` | no | `home_win_pct`, `draw_pct`, `away_win_pct` |
+| `over_under` | no | `over_*_pct`, `under_*_pct` |
+| `btts` | no | `btts_yes_pct` |
+| `corners` | no | `exp_total_corners`, `corners_over_*_pct` |
+| `cards` | no | `exp_total_cards`, `cards_over_*_pct` |
+| `red_card` | no | `red_card_pct` |
+| `track_record` | no | aggregated from `track_record.csv` |
+
+**Access rule (enforced server-side):** guests and expired-trial users get **only** the
 `score` market; trial-active and subscribed users get every market plus `track_record`.
 
 ---
 
-## 6. Natural keys & idempotency (drives ingest + DB uniqueness)
+## 5. Natural keys & idempotency
 
-- A **match** is identified by `fixture_id`.
-- A **prediction** is identified by `(fixture_id, model)` → unique constraint in the DB.
-- Ingest is **upsert on these keys** so re-running a day is safe (Phase 3).
-- `track_record` is aggregated per `(model, market)` and refreshed from the graded file.
+- A **match** is identified by `match_id` (the slug) → `Match.fixture_id` (unique, `String(128)`).
+- A **prediction** is identified by `(match_id, model)` → unique `(match_id, model)` in the DB.
+- Ingest **upserts** on these keys, so re-running a day converges to the same state.
+- `track_record` is **replaced** each run from the graded file (aggregated per model/market).
 
 ---
 
-## 7. TO CONFIRM against a real S3 sample
+## 6. Normalisation rules (ingest)
 
-Lock these the moment a real `latest_predictions.csv` is pulled from S3:
-
-1. **Exact column names and casing** for every field above (snake_case? camelCase? abbreviations?).
-2. **The real ~73 columns** — list them and map each to a market group; note any we missed.
-3. Whether `model` is a column (long form) or whether math/ml are **separate files** / column suffixes.
-4. Over/under **lines actually emitted** (is it really 0.5–4.5 in 1.0 steps?).
-5. Corners & cards **lines** (which over thresholds) and whether probabilities or just expected counts.
-6. Datetime handling: is kickoff UTC, local, or date-only? Timezone column present?
-7. Probability scale: 0–1 floats vs 0–100 percentages.
-8. How "most-likely score" alternates are encoded (top-N columns vs a single string).
-9. `graded_predictions.csv` shape: **long vs wide** (see §4 note).
-10. Primary key stability of `fixture_id` across days / re-runs.
-11. Any league filter or the full ~30-league set, and whether `league_id` is stable.
-
-Until these are confirmed, the Phase 2 DB schema stores market data in a way that tolerates
-column drift (typed core columns + a JSON `raw`/`extra` blob for anything unmapped), so a schema
-change when the real sample lands is a migration, not a rewrite.
+1. **Headers** lowercased, non-alphanumerics → `_` (`columns.normalize_header`).
+2. **Percentages** `0–100` → `0.0–1.0`, clamped (`to_prob`).
+3. **Models** mapped to canonical `math` / `ml` (`normalize_model`).
+4. **Line families** (`over_/under_`, `corners_over_`, `cards_over_`) discovered by prefix,
+   trailing `_pct` stripped, line read as e.g. `2.5` — new lines need no code change.
+5. **`top_scores`** string parsed into the primary probability + ranked alternates.
+6. **Derived** when the feed omits them: `prob_btts_no` (= 1 − yes), `pred_1x2` (argmax).
+7. Anything unmapped and non-empty lands in `Prediction.extra` (JSON) — lossless.

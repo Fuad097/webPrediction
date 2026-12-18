@@ -37,5 +37,9 @@ Thumbs.db
 data/*.csv
 !data/sample_*.csv
 
+# ---- Ingest runtime state (sha256 of last-ingested files; not source) ----
+.ingest_state.json
+**/.ingest_state.json
+
 # ---- Logs ----
 *.log

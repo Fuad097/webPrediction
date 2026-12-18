@@ -67,15 +67,18 @@ def _norm_row(raw: dict[str, Any], header_map: dict[str, str]) -> dict[str, Any]
 
 
 def _match_fields(row: dict[str, Any]) -> dict[str, Any] | None:
-    fixture_id = C.pick(row, "fixture_id")
+    # `match_id` is the real S3 natural key (a slug); `fixture_id` is the provisional one.
+    fixture_id = C.pick(row, "fixture_id", "match_id")
     if fixture_id is None:
         return None
     match_date = _parse_date(C.pick(row, "match_date", "date"))
     if match_date is None:
         return None
+    # The real feed has no display league name — fall back to the league id.
+    league = C.pick(row, "league", "league_name") or C.pick(row, "league_id")
     return {
         "fixture_id": str(fixture_id),
-        "league": str(C.pick(row, "league") or "Unknown"),
+        "league": str(league or "Unknown"),
         "league_id": _opt_str(C.pick(row, "league_id")),
         "country": _opt_str(C.pick(row, "country")),
         "season": _opt_str(C.pick(row, "season")),
@@ -84,7 +87,8 @@ def _match_fields(row: dict[str, Any]) -> dict[str, Any] | None:
         "home_team_id": _opt_str(C.pick(row, "home_team_id")),
         "away_team_id": _opt_str(C.pick(row, "away_team_id")),
         "match_date": match_date,
-        "kickoff_utc": _parse_dt(C.pick(row, "kickoff_utc", "kickoff")),
+        # Real feed carries the kickoff inside `match_date` (a full tz-aware datetime).
+        "kickoff_utc": _parse_dt(C.pick(row, "kickoff_utc", "kickoff", "match_date")),
         "status": _norm_status(C.pick(row, "status")),
         "home_score": C.to_int(C.pick(row, "home_score")),
         "away_score": C.to_int(C.pick(row, "away_score")),
@@ -102,29 +106,38 @@ def _norm_status(v: Any) -> str:
 
 
 def _prediction_fields(row: dict[str, Any]) -> dict[str, Any]:
-    return {
+    fields = {
         "model": C.normalize_model(C.pick(row, "model")),
         "most_likely_score": _opt_str(C.pick(row, "most_likely_score")),
-        "most_likely_score_prob": C.to_prob(C.pick(row, "most_likely_score_prob")),
-        "pred_home_goals": C.to_float(C.pick(row, "pred_home_goals")),
-        "pred_away_goals": C.to_float(C.pick(row, "pred_away_goals")),
+        "most_likely_score_prob": C.most_likely_prob(row),
+        "pred_home_goals": C.to_float(C.pick(row, "pred_home_goals", "exp_home_goals")),
+        "pred_away_goals": C.to_float(C.pick(row, "pred_away_goals", "exp_away_goals")),
         "alt_scores": C.alt_scores(row),
-        "prob_home_win": C.to_prob(C.pick(row, "prob_home_win")),
-        "prob_draw": C.to_prob(C.pick(row, "prob_draw")),
-        "prob_away_win": C.to_prob(C.pick(row, "prob_away_win")),
+        "prob_home_win": C.to_prob(C.pick(row, "prob_home_win", "home_win_pct")),
+        "prob_draw": C.to_prob(C.pick(row, "prob_draw", "draw_pct")),
+        "prob_away_win": C.to_prob(C.pick(row, "prob_away_win", "away_win_pct")),
         "pred_1x2": _opt_str(C.pick(row, "pred_1x2")),
         "over_under": C.over_under_map(row),
-        "prob_btts_yes": C.to_prob(C.pick(row, "prob_btts_yes")),
-        "prob_btts_no": C.to_prob(C.pick(row, "prob_btts_no")),
-        "pred_corners": C.to_float(C.pick(row, "pred_corners")),
-        "corners_over": C.over_line_map(row, "prob_corners_over_"),
-        "pred_cards": C.to_float(C.pick(row, "pred_cards")),
-        "cards_over": C.over_line_map(row, "prob_cards_over_"),
-        "prob_red_card": C.to_prob(C.pick(row, "prob_red_card")),
+        "prob_btts_yes": C.to_prob(C.pick(row, "prob_btts_yes", "btts_yes_pct")),
+        "prob_btts_no": C.to_prob(C.pick(row, "prob_btts_no", "btts_no_pct")),
+        "pred_corners": C.to_float(C.pick(row, "pred_corners", "exp_total_corners")),
+        "corners_over": C.over_line_map(row, "prob_corners_over_", "corners_over_"),
+        "pred_cards": C.to_float(C.pick(row, "pred_cards", "exp_total_cards")),
+        "cards_over": C.over_line_map(row, "prob_cards_over_", "cards_over_"),
+        "prob_red_card": C.to_prob(C.pick(row, "prob_red_card", "red_card_pct")),
         "confidence": C.to_float(C.pick(row, "confidence")),
-        "generated_at": _parse_dt(C.pick(row, "generated_at")),
+        "generated_at": _parse_dt(C.pick(row, "generated_at", "predicted_at")),
         "extra": C.extra_blob(row),
     }
+    # The real feed emits only `btts_yes_pct` and no 1X2 argmax label — derive the
+    # complement and the pick so the typed columns are populated either way.
+    if fields["prob_btts_no"] is None and fields["prob_btts_yes"] is not None:
+        fields["prob_btts_no"] = round(1.0 - fields["prob_btts_yes"], 6)
+    if fields["pred_1x2"] is None:
+        fields["pred_1x2"] = C.argmax_1x2(
+            fields["prob_home_win"], fields["prob_draw"], fields["prob_away_win"]
+        )
+    return fields
 
 
 # --- upsert -------------------------------------------------------------------
@@ -213,10 +226,14 @@ def refresh_track_record(session: Session, df: pd.DataFrame) -> int:
             bump(model, C.normalize_header(C.pick(row, "market") or "unknown"),
                  row.get("correct"))
         else:
-            # WIDE shape: every `<market>_correct` column is a market verdict.
+            # WIDE shape (real S3): each `<market>_correct` / `<market>_hit` column is a
+            # per-market verdict (e.g. `outcome_correct`, `over_2_5_correct`,
+            # `score_top1_hit`). Ungraded cells are NaN and are skipped by `bump`.
             for key, val in row.items():
-                if key.endswith("_correct"):
-                    bump(model, key[: -len("_correct")], val)
+                for suffix in ("_correct", "_hit"):
+                    if key.endswith(suffix):
+                        bump(model, key[: -len(suffix)], val)
+                        break
 
     # Replace the table contents (small; a handful of models × markets).
     session.query(TrackRecord).delete()
