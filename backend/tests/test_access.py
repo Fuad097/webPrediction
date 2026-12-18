@@ -74,6 +74,12 @@ async def test_subscriber_sees_full_report(client, seed):
         assert pred[f] is not None
 
 
+async def test_prediction_dates_lists_match_days(client, seed):
+    r = await client.get("/api/predictions/dates")
+    assert r.status_code == 200
+    assert r.json() == [seed["date"]]
+
+
 async def test_match_detail_respects_access(client, seed):
     mid = seed["match_id"]
     guest = (await client.get(f"/api/match/{mid}")).json()

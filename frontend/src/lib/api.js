@@ -76,6 +76,8 @@ export const api = {
     const qs = q.toString();
     return request(`/predictions${qs ? `?${qs}` : ""}`);
   },
+  // Distinct match days present, ascending (YYYY-MM-DD) — for the date navigator.
+  predictionDates: () => request("/predictions/dates"),
   match: (id) => request(`/match/${id}`),
   trackRecord: (model) => request(`/track-record${model ? `?model=${model}` : ""}`),
 

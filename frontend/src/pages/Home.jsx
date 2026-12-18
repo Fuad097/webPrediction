@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { longDate } from "../lib/format";
+import { longDate, navDate, todayIso } from "../lib/format";
 import MatchRow from "../components/MatchRow";
 import FeaturedStrip from "../components/FeaturedStrip";
 import FilterRail from "../components/FilterRail";
@@ -12,21 +12,48 @@ import UpsellCard from "../components/UpsellCard";
 
 export default function Home() {
   const { user, isFullAccess, accessLevel } = useAuth();
-  const [date, setDate] = useState(null); // null => let the API pick the latest day
+  const [today] = useState(() => todayIso()); // real current date, America/Toronto
+  const [date, setDate] = useState(null); // null => not resolved yet
+  const [notice, setNotice] = useState(null); // caption when we auto-land off today
   const [statusFilter, setStatusFilter] = useState("all");
   const [league, setLeague] = useState("all");
   const [data, setData] = useState(null);
   const [loadState, setLoadState] = useState("loading");
 
+  // Resolve the day to show, once: today when it has fixtures, else the nearest
+  // upcoming day that has fixtures, else the most recent day we hold.
   useEffect(() => {
+    let active = true;
+    api
+      .predictionDates()
+      .then((dates) => {
+        if (!active) return;
+        const days = Array.isArray(dates) ? [...dates].sort() : [];
+        if (days.includes(today) || days.length === 0) {
+          setDate(today);
+          return;
+        }
+        const upcoming = days.filter((d) => d > today);
+        const initial = upcoming[0] ?? days[days.length - 1];
+        setNotice(`No matches today — showing ${navDate(initial)}`);
+        setDate(initial);
+      })
+      .catch(() => active && setDate(today));
+    return () => {
+      active = false;
+    };
+  }, [today]);
+
+  // Fetch the shown day's predictions once a day is resolved.
+  useEffect(() => {
+    if (!date) return;
     let active = true;
     setLoadState("loading");
     api
-      .predictions(date || undefined)
+      .predictions(date)
       .then((res) => {
         if (!active) return;
         setData(res);
-        if (!date && res.date) setDate(res.date);
         setLoadState("ready");
       })
       .catch(() => active && setLoadState("error"));
@@ -34,6 +61,12 @@ export default function Home() {
       active = false;
     };
   }, [date]);
+
+  // Manual date changes clear the auto-landing caption.
+  const changeDate = (next) => {
+    setNotice(null);
+    setDate(next);
+  };
 
   const allMatches = data?.matches ?? [];
 
@@ -75,7 +108,9 @@ export default function Home() {
           <aside className="order-2 lg:order-1">
             <FilterRail
               date={date}
-              onDateChange={setDate}
+              today={today}
+              notice={notice}
+              onDateChange={changeDate}
               status={statusFilter}
               onStatusChange={setStatusFilter}
               league={league}

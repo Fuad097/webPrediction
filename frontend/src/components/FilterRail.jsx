@@ -1,7 +1,7 @@
-import { addDays } from "../lib/format";
+import { addDays, navDate, todayIso } from "../lib/format";
 import { ArrowLeftIcon, ArrowRightIcon, LockIcon, CheckIcon } from "./icons";
 
-// Left rail of the scores layout: date switcher (‹ Today ›), status tabs and a
+// Left rail of the scores layout: date switcher (‹ date ›), status tabs and a
 // competition filter, plus a compact access-level badge so the rail still reflects
 // guest / trial / subscriber. Pure structure over existing tokens.
 const STATUS_TABS = [
@@ -13,6 +13,8 @@ const STATUS_TABS = [
 
 export default function FilterRail({
   date,
+  today,
+  notice,
   onDateChange,
   status,
   onStatusChange,
@@ -21,7 +23,9 @@ export default function FilterRail({
   leagues,
   accessLevel,
 }) {
-  const d = date || new Date().toISOString().slice(0, 10);
+  const realToday = today || todayIso();
+  const d = date || realToday;
+  const isToday = d === realToday;
 
   return (
     <div className="flex flex-col gap-5 lg:sticky lg:top-[72px]">
@@ -35,12 +39,20 @@ export default function FilterRail({
           >
             <ArrowLeftIcon size={16} />
           </button>
-          <button
-            className="btn-outline flex-1"
-            onClick={() => onDateChange(new Date().toISOString().slice(0, 10))}
+          {/* Shows the selected day; reads "Today" and is marked only when it is
+              the real current date in America/Toronto. */}
+          <div
+            className={[
+              "btn-outline flex-1 cursor-default",
+              isToday ? "border-accent text-accent" : "",
+            ].join(" ")}
+            aria-current={isToday ? "date" : undefined}
           >
-            Today
-          </button>
+            {isToday && (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+            )}
+            {isToday ? "Today" : navDate(d)}
+          </div>
           <button
             className="btn-outline px-2.5"
             aria-label="Next day"
@@ -49,6 +61,15 @@ export default function FilterRail({
             <ArrowRightIcon size={16} />
           </button>
         </div>
+        {!isToday && (
+          <button
+            className="mt-2 text-xs font-medium text-accent underline-offset-4 hover:underline"
+            onClick={() => onDateChange(realToday)}
+          >
+            Jump to today
+          </button>
+        )}
+        {notice && <p className="mt-2 text-xs leading-snug text-faint">{notice}</p>}
       </div>
 
       <div>

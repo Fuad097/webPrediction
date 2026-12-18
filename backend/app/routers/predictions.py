@@ -55,6 +55,19 @@ async def list_predictions(
     )
 
 
+@router.get("/predictions/dates", response_model=list[date_])
+async def list_prediction_dates(db: AsyncSession = Depends(get_db)) -> list[date_]:
+    """Distinct match days present in the DB, ascending.
+
+    The date navigator uses this to land on a day that actually has fixtures
+    (today when it has matches, otherwise the nearest upcoming day).
+    """
+    rows = await db.scalars(
+        select(Match.match_date).distinct().order_by(Match.match_date.asc())
+    )
+    return list(rows)
+
+
 @router.get("/match/{match_id}", response_model=MatchOut)
 async def get_match(
     match_id: int,

@@ -37,14 +37,25 @@ export function shortDate(isoDate) {
   return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
+// Compact label for the date navigator, e.g. "Sat 19 Dec".
+export function navDate(isoDate) {
+  if (!isoDate) return "";
+  const d = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+}
+
 export function addDays(isoDate, delta) {
   const d = new Date(`${isoDate}T00:00:00`);
   d.setDate(d.getDate() + delta);
   return d.toISOString().slice(0, 10);
 }
 
-export function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+// The real current calendar date, as YYYY-MM-DD, in the product's home zone
+// (America/Toronto) — not the browser's local zone. en-CA already formats as
+// YYYY-MM-DD, so this is a date-only, DST-safe "today".
+export function todayIso(timeZone = "America/Toronto") {
+  return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
 }
 
 // Drop a trailing club suffix, then abbreviate: short code for chips, initials for crests.
