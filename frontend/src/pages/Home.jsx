@@ -157,10 +157,7 @@ export default function Home() {
                   ))}
                 </div>
               ) : (
-                <EmptyState
-                  title="No fixtures match these filters"
-                  body="Try another day, clear the competition or status filter, or run the ingest to load a sample."
-                />
+                <EmptyState {...emptyState(statusFilter, league)} />
               ))}
           </main>
 
@@ -222,6 +219,22 @@ function EmptyState({ title, body }) {
       <p className="max-w-sm text-sm text-muted">{body}</p>
     </div>
   );
+}
+
+// Per-tab empty copy so an empty status filter reads as a real state, never a broken page.
+function emptyState(statusFilter, league) {
+  const here = league === "all" ? " for this day" : " in this competition";
+  const tail = league === "all" ? "Try another day." : "Try another day or clear the competition filter.";
+  switch (statusFilter) {
+    case "live":
+      return { title: "No live matches right now", body: `Nothing is in play${here}. Check the Upcoming or Finished tabs.` };
+    case "scheduled":
+      return { title: "No upcoming matches", body: `Every fixture${here} has already kicked off. Check the Live or Finished tabs.` };
+    case "finished":
+      return { title: "No finished matches for this day", body: `Nothing has finished${here} yet. ${tail}` };
+    default:
+      return { title: "No fixtures match these filters", body: `No predictions${here}. ${tail}` };
+  }
 }
 
 function groupByLeague(matches) {

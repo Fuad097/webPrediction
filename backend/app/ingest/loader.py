@@ -211,6 +211,11 @@ def refresh_track_record(session: Session, df: pd.DataFrame) -> int:
     # (model, market) -> [graded_count, correct_count]
     agg: dict[tuple[str, str], list[int]] = {}
 
+    # fixture_id -> (home_goals, away_goals): the real `track_record.csv` carries the final
+    # score (DATA_CONTRACT §3), the only place it exists — `predictions.csv` has none. We
+    # fold it back onto the matching `Match` so Finished fixtures can show the real result.
+    final_scores: dict[str, tuple[int, int]] = {}
+
     def bump(model: str, market: str, correct: Any) -> None:
         c = C.to_int(correct)
         if c is None:
@@ -221,6 +226,13 @@ def refresh_track_record(session: Session, df: pd.DataFrame) -> int:
 
     for row in rows:
         model = C.normalize_model(C.pick(row, "model"))
+
+        mid = C.pick(row, "match_id", "fixture_id")
+        hg = C.to_int(C.pick(row, "home_goals", "home_score"))
+        ag = C.to_int(C.pick(row, "away_goals", "away_score"))
+        if mid is not None and hg is not None and ag is not None:
+            final_scores[str(mid)] = (hg, ag)  # both model rows agree; last wins harmlessly
+
         if "market" in row and row.get("correct") is not None:
             # LONG shape
             bump(model, C.normalize_header(C.pick(row, "market") or "unknown"),
@@ -247,5 +259,28 @@ def refresh_track_record(session: Session, df: pd.DataFrame) -> int:
                 accuracy=(correct / graded) if graded else None,
             )
         )
+
+    # Backfill real final scores onto matches we hold (graded rows for past weeks whose
+    # fixtures aren't in the current predictions set simply match nothing — a no-op).
+    scored = _apply_final_scores(session, final_scores)
+    if scored:
+        log.info("applied final scores to %d matches from track_record", scored)
+
     session.commit()
     return len(agg)
+
+
+def _apply_final_scores(
+    session: Session, final_scores: dict[str, tuple[int, int]]
+) -> int:
+    """Set `home_score`/`away_score` on matches named in the graded feed. Returns #updated."""
+    if not final_scores:
+        return 0
+    matches = session.scalars(
+        select(Match).where(Match.fixture_id.in_(final_scores.keys()))
+    )
+    updated = 0
+    for match in matches:
+        match.home_score, match.away_score = final_scores[match.fixture_id]
+        updated += 1
+    return updated

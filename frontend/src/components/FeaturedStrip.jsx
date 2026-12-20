@@ -25,6 +25,7 @@ function Chip({ match }) {
   const lead = preds.find((p) => p.model === "math") ?? preds[0];
   const score = lead?.most_likely_score;
   const live = match.status === "live";
+  const finished = match.status === "finished";
 
   return (
     <Link
@@ -38,6 +39,8 @@ function Chip({ match }) {
             <span className="h-1.5 w-1.5 rounded-full bg-loss" />
             Live
           </span>
+        ) : finished ? (
+          <span className="font-semibold text-faint">FT</span>
         ) : (
           <span className="tnum font-mono text-faint">{kickoffTime(match.kickoff_utc) ?? ""}</span>
         )}

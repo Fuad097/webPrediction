@@ -12,8 +12,11 @@ export default function MatchRow({ match }) {
   const preds = match.predictions ?? [];
   const lead = preds.find((p) => p.model === "math") ?? preds[0];
   const full = preds.some((p) => p.prob_home_win !== null && p.prob_home_win !== undefined);
-  const finished = match.home_score !== null && match.home_score !== undefined;
+  // Status is the server-derived single source of truth; the real final score may or may
+  // not be known yet (it arrives separately via the graded feed).
+  const finished = match.status === "finished";
   const live = match.status === "live";
+  const hasScore = match.home_score !== null && match.home_score !== undefined;
 
   const bar =
     full && lead ? (
@@ -34,15 +37,15 @@ export default function MatchRow({ match }) {
         <TimeStatus match={match} live={live} finished={finished} />
 
         <div className="min-w-0 flex-1">
-          <TeamLine name={match.home_team} score={finished ? match.home_score : null} />
+          <TeamLine name={match.home_team} score={finished && hasScore ? match.home_score : null} />
           <TeamLine
             name={match.away_team}
-            score={finished ? match.away_score : null}
+            score={finished && hasScore ? match.away_score : null}
             className="mt-1.5"
           />
         </div>
 
-        <ScoreCell lead={lead} finished={finished} />
+        <ScoreCell lead={lead} />
 
         <div className="hidden w-36 shrink-0 md:block">{bar}</div>
       </div>
@@ -84,14 +87,14 @@ function TeamLine({ name, score, className = "" }) {
   );
 }
 
-function ScoreCell({ lead, finished }) {
+// Always the model's predicted score. For a finished match the real result (when known)
+// sits in the team lines; this cell stays clearly labelled "pred" so the two never blur.
+function ScoreCell({ lead }) {
   const score = lead?.most_likely_score;
   return (
     <div className="shrink-0 pr-1 text-right">
       <div className="tnum font-mono text-lg font-bold text-ink">{score ?? "–"}</div>
-      <div className="text-[10px] uppercase tracking-wide text-faint">
-        {finished ? "called" : "pred"}
-      </div>
+      <div className="text-[10px] uppercase tracking-wide text-faint">pred</div>
     </div>
   );
 }

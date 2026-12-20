@@ -237,3 +237,30 @@ def test_refresh_track_record_wide_shape(session: Session):
         select(TrackRecord).where(TrackRecord.model == "ml", TrackRecord.market == "1x2")
     )
     assert ml_1x2.correct_count == 2 and ml_1x2.graded_count == 2
+
+
+def test_refresh_track_record_backfills_final_scores(session: Session):
+    # Ingest a match from the predictions feed (no score — the real feed carries none).
+    upsert_predictions(session, _real_df())
+    slug = "isr_premier_league:2026-12-18:katamon:petah-tikva"
+    match = session.scalar(select(Match).where(Match.fixture_id == slug))
+    assert match.home_score is None and match.away_score is None
+
+    # The graded feed (real wide shape) carries the final score for the same match_id,
+    # one row per model — both agree. It must be folded back onto the Match.
+    graded = pd.DataFrame(
+        [
+            {"match_id": slug, "model": "math", "home_goals": 2, "away_goals": 1,
+             "result": "H", "outcome_correct": True},
+            {"match_id": slug, "model": "ml", "home_goals": 2, "away_goals": 1,
+             "result": "H", "outcome_correct": False},
+            # A graded row for a fixture we don't hold must be ignored (no error).
+            {"match_id": "some:other:fixture", "model": "math", "home_goals": 0,
+             "away_goals": 0, "result": "D", "outcome_correct": True},
+        ]
+    )
+    refresh_track_record(session, graded)
+
+    session.refresh(match)
+    assert (match.home_score, match.away_score) == (2, 1)
+    assert session.scalar(select(Match).where(Match.fixture_id == "some:other:fixture")) is None

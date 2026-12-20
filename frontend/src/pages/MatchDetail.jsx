@@ -81,7 +81,9 @@ export default function MatchDetail() {
 }
 
 function Header({ match }) {
-  const finished = match.home_score !== null && match.home_score !== undefined;
+  const finished = match.status === "finished";
+  const live = match.status === "live";
+  const hasScore = match.home_score !== null && match.home_score !== undefined;
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
@@ -92,13 +94,25 @@ function Header({ match }) {
           <span className="tnum font-mono text-faint">· {kickoffTime(match.kickoff_utc)}</span>
         )}
       </div>
-      <div className="mt-3 flex items-center gap-5">
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
         <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           {match.home_team} <span className="text-faint">v</span> {match.away_team}
         </h1>
-        {finished && (
+        {finished && hasScore && (
           <span className="tnum rounded-md bg-surface-2 px-3 py-1 font-mono text-lg font-bold text-ink">
             {match.home_score}–{match.away_score}
+            <span className="ml-2 align-middle text-[10px] uppercase tracking-wide text-faint">FT</span>
+          </span>
+        )}
+        {finished && !hasScore && (
+          <span className="rounded-md bg-surface-2 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-faint">
+            Finished
+          </span>
+        )}
+        {live && (
+          <span className="flex items-center gap-1.5 rounded-md bg-surface-2 px-2.5 py-1 text-xs font-semibold text-loss">
+            <span className="h-1.5 w-1.5 rounded-full bg-loss" />
+            Live
           </span>
         )}
       </div>

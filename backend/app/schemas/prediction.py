@@ -13,6 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.core.match_status import derive_status
 from app.models.enums import ALL_MARKETS, GUEST_VISIBLE_MARKETS
 from app.models.prediction import Prediction
 from app.models.match import Match
@@ -96,6 +97,8 @@ class MatchOut(BaseModel):
     away_team: str
     match_date: date_
     kickoff_utc: datetime | None = None
+    # Derived from kickoff at response time (DATA_CONTRACT §2.1: the feed has no status
+    # column). This is the single source of truth for the frontend filter + status badge.
     status: str
     home_score: int | None = None
     away_score: int | None = None
@@ -113,7 +116,7 @@ class MatchOut(BaseModel):
             away_team=match.away_team,
             match_date=match.match_date,
             kickoff_utc=match.kickoff_utc,
-            status=match.status,
+            status=derive_status(match.kickoff_utc, match.match_date),
             home_score=match.home_score,
             away_score=match.away_score,
             predictions=[

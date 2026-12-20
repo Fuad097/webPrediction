@@ -13,7 +13,8 @@ export default function FeaturedDetailPanel({ match }) {
   const preds = match.predictions ?? [];
   const lead = preds.find((p) => p.model === "math") ?? preds[0];
   const full = Boolean(lead && lead.prob_home_win !== null && lead.prob_home_win !== undefined);
-  const finished = match.home_score !== null && match.home_score !== undefined;
+  const finished = match.status === "finished";
+  const hasScore = match.home_score !== null && match.home_score !== undefined;
 
   return (
     <div className="card p-5">
@@ -28,12 +29,14 @@ export default function FeaturedDetailPanel({ match }) {
       </div>
 
       <div className="mt-4 space-y-2.5">
-        <TeamLine name={match.home_team} score={finished ? match.home_score : null} />
-        <TeamLine name={match.away_team} score={finished ? match.away_score : null} />
+        <TeamLine name={match.home_team} score={finished && hasScore ? match.home_score : null} />
+        <TeamLine name={match.away_team} score={finished && hasScore ? match.away_score : null} />
       </div>
 
       <div className="mt-4 rounded-lg bg-surface-2 p-3">
-        <div className="text-xs text-muted">{finished ? "Called score" : "Most likely score"}</div>
+        <div className="text-xs text-muted">
+          {finished && hasScore ? "Predicted score" : "Most likely score"}
+        </div>
         <div className="mt-1 flex items-end gap-2">
           <span className="tnum font-mono text-3xl font-bold leading-none text-ink">
             {lead?.most_likely_score ?? "–"}
