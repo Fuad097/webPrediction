@@ -1,0 +1,106 @@
+# Production stack for a single EC2 host (docker compose).
+#
+#   caddy ──TLS/443,80──> reverse proxy
+#            ├── /api/*  ──> api:8000      (FastAPI)
+#            └── /*      ──> frontend:80   (static SPA via nginx)
+#   api / worker ──> redis (internal) + RDS Postgres (via DATABASE_URL)
+#
+# There is NO postgres service: the app talks to RDS through DATABASE_URL in the env.
+# AWS credentials are NOT set here — the EC2 instance uses an IAM role (boto3 picks it
+# up automatically). Copy .env.prod.example to .env.prod and fill it in before deploy.
+#
+# Run via ./deploy.sh (which passes --env-file .env.prod). Nothing here depends on the
+# local dev docker-compose.yml.
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Internal only: never published to the host.
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - redis_data:/data
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - path: .env.prod
+        required: false
+    environment:
+      APP_ENV: production
+      # Redis lives on the compose network; override any localhost default from the env.
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    depends_on:
+      redis:
+        condition: service_healthy
+    # Bound to 8000 for Caddy to reach over the internal network; NOT published to the
+    # host. Migrations run on every deploy, then uvicorn starts WITHOUT --reload.
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips '*'"
+    expose:
+      - "8000"
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - path: .env.prod
+        required: false
+    environment:
+      APP_ENV: production
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    depends_on:
+      api:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    # Single-host deploy: one worker runs the embedded beat scheduler for daily ingest.
+    command: celery -A app.worker.celery_app worker --beat --loglevel=info
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        # Same-origin API behind Caddy. Baked into the static bundle at build time.
+        VITE_API_URL: /api
+    restart: unless-stopped
+    depends_on:
+      - api
+    # Served by nginx on 80 internally; Caddy proxies to it. NOT published to the host.
+    expose:
+      - "80"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # The ONLY host-exposed ports. Caddy terminates TLS and reverse-proxies everything.
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Consumed by the Caddyfile ({$DOMAIN} / {$ACME_EMAIL}) for automatic HTTPS.
+      DOMAIN: ${DOMAIN:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - frontend
+
+volumes:
+  redis_data:
+  caddy_data:
+  caddy_config:

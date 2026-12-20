@@ -1,0 +1,25 @@
+# Caddy reverse proxy for the production stack.
+#
+# Automatic HTTPS: Caddy provisions and renews a Let's Encrypt certificate for
+# {$DOMAIN} on first run (needs public DNS pointing at this host and ports 80/443
+# reachable). {$DOMAIN} and {$ACME_EMAIL} come from the container environment, which
+# docker-compose.prod.yml populates from .env.prod.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# API: strip nothing — the backend mounts its routers under /api itself.
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# Everything else: the static SPA served by the frontend container (nginx),
+	# which handles client-side-route fallback to index.html.
+	handle {
+		reverse_proxy frontend:80
+	}
+}
