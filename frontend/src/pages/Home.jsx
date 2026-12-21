@@ -14,6 +14,7 @@ export default function Home() {
   const { user, isFullAccess, accessLevel } = useAuth();
   const [today] = useState(() => todayIso()); // real current date, America/Toronto
   const [date, setDate] = useState(null); // null => not resolved yet
+  const [dates, setDates] = useState([]); // every match day present in the DB, ascending
   const [notice, setNotice] = useState(null); // caption when we auto-land off today
   const [statusFilter, setStatusFilter] = useState("all");
   const [league, setLeague] = useState("all");
@@ -29,6 +30,7 @@ export default function Home() {
       .then((dates) => {
         if (!active) return;
         const days = Array.isArray(dates) ? [...dates].sort() : [];
+        setDates(days);
         if (days.includes(today) || days.length === 0) {
           setDate(today);
           return;
@@ -109,6 +111,7 @@ export default function Home() {
             <FilterRail
               date={date}
               today={today}
+              dates={dates}
               notice={notice}
               onDateChange={changeDate}
               status={statusFilter}

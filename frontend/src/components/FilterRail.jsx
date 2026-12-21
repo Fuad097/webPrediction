@@ -14,6 +14,7 @@ const STATUS_TABS = [
 export default function FilterRail({
   date,
   today,
+  dates,
   notice,
   onDateChange,
   status,
@@ -27,15 +28,28 @@ export default function FilterRail({
   const d = date || realToday;
   const isToday = d === realToday;
 
+  // Days that actually have fixtures (from the DB), ascending. The arrows hop
+  // between these so they never land on an empty day; with none loaded yet we
+  // fall back to ±1 calendar day so navigation still works.
+  const fixtureDays = Array.isArray(dates) ? dates : [];
+  const hasDays = fixtureDays.length > 0;
+  const prevTarget = hasDays
+    ? ([...fixtureDays].reverse().find((x) => x < d) ?? null)
+    : addDays(d, -1);
+  const nextTarget = hasDays
+    ? (fixtureDays.find((x) => x > d) ?? null)
+    : addDays(d, 1);
+
   return (
     <div className="flex flex-col gap-5 lg:sticky lg:top-[72px]">
       <div>
         <RailLabel>Date</RailLabel>
         <div className="flex items-center gap-1">
           <button
-            className="btn-outline px-2.5"
-            aria-label="Previous day"
-            onClick={() => onDateChange(addDays(d, -1))}
+            className="btn-outline px-2.5 disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Previous match day"
+            disabled={!prevTarget}
+            onClick={() => prevTarget && onDateChange(prevTarget)}
           >
             <ArrowLeftIcon size={16} />
           </button>
@@ -54,9 +68,10 @@ export default function FilterRail({
             {isToday ? "Today" : navDate(d)}
           </div>
           <button
-            className="btn-outline px-2.5"
-            aria-label="Next day"
-            onClick={() => onDateChange(addDays(d, 1))}
+            className="btn-outline px-2.5 disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Next match day"
+            disabled={!nextTarget}
+            onClick={() => nextTarget && onDateChange(nextTarget)}
           >
             <ArrowRightIcon size={16} />
           </button>
@@ -70,6 +85,36 @@ export default function FilterRail({
           </button>
         )}
         {notice && <p className="mt-2 text-xs leading-snug text-faint">{notice}</p>}
+
+        {/* Every day we hold fixtures for — so previous dates are visible and one
+            click away, not hidden behind repeated arrow presses. */}
+        {hasDays && fixtureDays.length > 1 && (
+          <div className="mt-3">
+            <RailLabel>All match days</RailLabel>
+            <div className="card max-h-[32vh] overflow-y-auto p-1">
+              {[...fixtureDays].reverse().map((x) => {
+                const active = x === d;
+                const xToday = x === realToday;
+                return (
+                  <button
+                    key={x}
+                    onClick={() => onDateChange(x)}
+                    aria-pressed={active}
+                    className={[
+                      "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-150",
+                      active ? "bg-surface-2 text-ink" : "text-muted hover:text-ink",
+                    ].join(" ")}
+                  >
+                    <span className="min-w-0 truncate">{navDate(x)}</span>
+                    {xToday && (
+                      <span className="shrink-0 text-xs font-medium text-accent">Today</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       <div>
