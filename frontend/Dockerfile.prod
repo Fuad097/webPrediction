@@ -12,8 +12,9 @@ RUN npm ci
 
 COPY . .
 
-# Baked at build time: Vite inlines VITE_* into the static bundle. Behind Caddy the
-# API is same-origin under /api, so the default points there.
+# Baked at build time: Vite inlines VITE_* into the static bundle. Behind CloudFront the
+# API is same-origin under /api (nginx proxies it to the api service), so the default
+# points there.
 ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build

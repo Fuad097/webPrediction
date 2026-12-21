@@ -4,8 +4,9 @@
 #   ./deploy.sh
 #
 # Pulls the latest code and (re)builds + starts the stack. The frontend is produced
-# as a static production build, DB migrations run as the api container starts
-# (alembic upgrade head), and only Caddy's 80/443 are exposed to the host.
+# as a static production build served by nginx (which also reverse-proxies /api), DB
+# migrations run as the api container starts (alembic upgrade head), and only nginx's
+# port 80 is exposed to the host (CloudFront terminates HTTPS in front of it).
 #
 # Requires a filled-in .env.prod next to this file (see .env.prod.example).
 set -euo pipefail

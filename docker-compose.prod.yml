@@ -1,9 +1,13 @@
-# Production stack for a single EC2 host (docker compose).
+# Production stack for a single EC2 host (docker compose), behind CloudFront.
 #
-#   caddy ──TLS/443,80──> reverse proxy
+#   CloudFront ──HTTPS(443)──> EC2:80 ──> frontend (nginx) reverse proxy
 #            ├── /api/*  ──> api:8000      (FastAPI)
-#            └── /*      ──> frontend:80   (static SPA via nginx)
+#            └── /*      ──> built static SPA (served by the same nginx)
 #   api / worker ──> redis (internal) + RDS Postgres (via DATABASE_URL)
+#
+# TLS is terminated by CloudFront; there is NO certificate and NO domain on the box.
+# nginx listens on plain HTTP port 80 — the ONLY port published to the host — and
+# CloudFront forwards to it (origin protocol: HTTP only).
 #
 # There is NO postgres service: the app talks to RDS through DATABASE_URL in the env.
 # AWS credentials are NOT set here — the EC2 instance uses an IAM role (boto3 picks it
@@ -40,8 +44,10 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-    # Bound to 8000 for Caddy to reach over the internal network; NOT published to the
+    # Bound to 8000 for nginx to reach over the internal network; NOT published to the
     # host. Migrations run on every deploy, then uvicorn starts WITHOUT --reload.
+    # --proxy-headers + forwarded-allow-ips trust the X-Forwarded-* that CloudFront and
+    # nginx set, so the app sees the real client IP and https scheme.
     command: >
       sh -c "alembic upgrade head &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips '*'"
@@ -72,35 +78,16 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.prod
       args:
-        # Same-origin API behind Caddy. Baked into the static bundle at build time.
+        # Same-origin API behind CloudFront. Baked into the static bundle at build time.
         VITE_API_URL: /api
     restart: unless-stopped
     depends_on:
       - api
-    # Served by nginx on 80 internally; Caddy proxies to it. NOT published to the host.
-    expose:
-      - "80"
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    # The ONLY host-exposed ports. Caddy terminates TLS and reverse-proxies everything.
+    # nginx here is the reverse proxy AND the static server: it routes /api/* to the api
+    # service and serves the SPA for everything else. Port 80 is the ONLY host-exposed
+    # port; CloudFront is the origin in front of it.
     ports:
       - "80:80"
-      - "443:443"
-    environment:
-      # Consumed by the Caddyfile ({$DOMAIN} / {$ACME_EMAIL}) for automatic HTTPS.
-      DOMAIN: ${DOMAIN:-}
-      ACME_EMAIL: ${ACME_EMAIL:-}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - api
-      - frontend
 
 volumes:
   redis_data:
-  caddy_data:
-  caddy_config:
