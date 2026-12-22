@@ -2,8 +2,9 @@ import { Link } from "react-router-dom";
 import { kickoffTime, teamShort } from "../lib/format";
 
 // Sofascore-style featured strip: a horizontal, scrollable rail of match chips sitting
-// above the scores layout. Each chip shows the two team short codes and either the
-// predicted score (when a prediction exists) or the kickoff time. Tokens only.
+// above the scores layout. Each chip shows the two team short codes with the REAL score
+// when the result is known (live / finished), otherwise just the kickoff time. The
+// prediction is never shown here — it lives on the match detail. Tokens only.
 export default function FeaturedStrip({ matches }) {
   if (!matches || matches.length === 0) return null;
 
@@ -21,11 +22,10 @@ export default function FeaturedStrip({ matches }) {
 }
 
 function Chip({ match }) {
-  const preds = match.predictions ?? [];
-  const lead = preds.find((p) => p.model === "math") ?? preds[0];
-  const score = lead?.most_likely_score;
   const live = match.status === "live";
   const finished = match.status === "finished";
+  const hasScore = match.home_score != null && match.away_score != null;
+  const showScore = (live || finished) && hasScore;
 
   return (
     <Link
@@ -50,7 +50,17 @@ function Chip({ match }) {
           <div className="truncate text-[13px] font-semibold text-ink">{teamShort(match.home_team)}</div>
           <div className="truncate text-[13px] font-semibold text-ink">{teamShort(match.away_team)}</div>
         </div>
-        <span className="tnum shrink-0 font-mono text-base font-bold text-ink">{score ?? "–"}</span>
+        {showScore && (
+          <div
+            className={[
+              "shrink-0 text-right font-mono text-sm font-bold",
+              live ? "text-loss" : "text-ink",
+            ].join(" ")}
+          >
+            <div className="tnum">{match.home_score}</div>
+            <div className="tnum">{match.away_score}</div>
+          </div>
+        )}
       </div>
     </Link>
   );

@@ -1,32 +1,32 @@
 import { Link } from "react-router-dom";
 import { kickoffTime } from "../lib/format";
-import { LockIcon } from "./icons";
-import ProbBar from "./ProbBar";
+import { useAuth } from "../context/AuthContext";
+import { LockIcon, ChartIcon } from "./icons";
 import TeamCrest from "./TeamCrest";
 
-// One fixture as a horizontal "scores table" row (Sofascore-style): kickoff/status on
-// the left, the two teams stacked in the middle, the predicted score, then the 1X2 bar.
-// Layout only — every colour is an existing token, and the gated-field rule is unchanged
-// (`prob_home_win == null` => still locked, show the lock hint instead of the bar).
+// Sofascore-style scores row: kickoff time + status on the left, the two teams stacked
+// in the middle with their REAL score on the right of each team line, and a small marker
+// that a full prediction report sits behind the row.
+//
+// The prediction is deliberately NOT shown here — it lives on the match detail / full
+// report. A row only shows a score when the real result is known (live or finished);
+// an upcoming row shows the kickoff time and no score. On feeds that don't carry scores
+// the live/finished badge still shows, just without numbers — never the prediction.
 export default function MatchRow({ match }) {
-  const preds = match.predictions ?? [];
-  const lead = preds.find((p) => p.model === "math") ?? preds[0];
-  const full = preds.some((p) => p.prob_home_win !== null && p.prob_home_win !== undefined);
-  // Status is the server-derived single source of truth; the real final score may or may
-  // not be known yet (it arrives separately via the graded feed).
+  const { isFullAccess } = useAuth();
+
   const finished = match.status === "finished";
   const live = match.status === "live";
-  const hasScore = match.home_score !== null && match.home_score !== undefined;
+  const hasScore =
+    match.home_score !== null &&
+    match.home_score !== undefined &&
+    match.away_score !== null &&
+    match.away_score !== undefined;
+  const showScore = (finished || live) && hasScore;
 
-  const bar =
-    full && lead ? (
-      <ProbBar home={lead.prob_home_win} draw={lead.prob_draw} away={lead.prob_away_win} />
-    ) : (
-      <span className="flex items-center gap-1.5 text-xs text-faint">
-        <LockIcon size={13} />
-        Full report locked
-      </span>
-    );
+  // Sofascore-style emphasis of the leading / winning side.
+  const homeLead = showScore && match.home_score > match.away_score;
+  const awayLead = showScore && match.away_score > match.home_score;
 
   return (
     <Link
@@ -37,64 +37,74 @@ export default function MatchRow({ match }) {
         <TimeStatus match={match} live={live} finished={finished} />
 
         <div className="min-w-0 flex-1">
-          <TeamLine name={match.home_team} score={finished && hasScore ? match.home_score : null} />
+          <TeamLine
+            name={match.home_team}
+            score={showScore ? match.home_score : null}
+            live={live}
+            lead={homeLead}
+          />
           <TeamLine
             name={match.away_team}
-            score={finished && hasScore ? match.away_score : null}
+            score={showScore ? match.away_score : null}
+            live={live}
+            lead={awayLead}
             className="mt-1.5"
           />
         </div>
 
-        <ScoreCell lead={lead} />
-
-        <div className="hidden w-36 shrink-0 md:block">{bar}</div>
+        {/* Subtle cue that a prediction report sits behind the row — lock for gated
+            viewers, a chart glyph once unlocked. The prediction itself stays off the list. */}
+        <span
+          className="shrink-0 text-faint"
+          title={isFullAccess ? "Open prediction" : "Prediction in the full report"}
+          aria-label={isFullAccess ? "Open prediction" : "Prediction locked"}
+        >
+          {isFullAccess ? <ChartIcon size={15} /> : <LockIcon size={14} />}
+        </span>
       </div>
-
-      {/* On narrow screens the 1X2 bar drops to its own line below the row. */}
-      <div className="mt-2.5 border-t border-line pt-2.5 md:hidden">{bar}</div>
     </Link>
   );
 }
 
 function TimeStatus({ match, live, finished }) {
+  const t = kickoffTime(match.kickoff_utc);
   return (
-    <div className="flex w-12 shrink-0 flex-col items-center text-center">
+    <div className="flex w-14 shrink-0 flex-col items-center gap-0.5 text-center">
+      <span className="tnum font-mono text-xs text-muted">{t ?? "TBD"}</span>
       {live ? (
         <span className="flex items-center gap-1 text-[11px] font-semibold text-loss">
-          <span className="h-1.5 w-1.5 rounded-full bg-loss" />
-          Live
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-loss" />
+          LIVE
         </span>
       ) : finished ? (
         <span className="text-[11px] font-semibold text-faint">FT</span>
-      ) : (
-        <span className="tnum font-mono text-xs text-muted">
-          {kickoffTime(match.kickoff_utc) ?? "TBD"}
-        </span>
-      )}
+      ) : null}
     </div>
   );
 }
 
-function TeamLine({ name, score, className = "" }) {
+function TeamLine({ name, score, live, lead, className = "" }) {
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <TeamCrest name={name} size={20} />
-      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{name}</span>
+      <span
+        className={[
+          "min-w-0 flex-1 truncate text-[15px] text-ink",
+          lead ? "font-bold" : "font-semibold",
+        ].join(" ")}
+      >
+        {name}
+      </span>
       {score !== null && score !== undefined && (
-        <span className="tnum shrink-0 font-mono text-sm font-bold text-ink">{score}</span>
+        <span
+          className={[
+            "tnum shrink-0 font-mono text-sm font-bold",
+            live ? "text-loss" : "text-ink",
+          ].join(" ")}
+        >
+          {score}
+        </span>
       )}
-    </div>
-  );
-}
-
-// Always the model's predicted score. For a finished match the real result (when known)
-// sits in the team lines; this cell stays clearly labelled "pred" so the two never blur.
-function ScoreCell({ lead }) {
-  const score = lead?.most_likely_score;
-  return (
-    <div className="shrink-0 pr-1 text-right">
-      <div className="tnum font-mono text-lg font-bold text-ink">{score ?? "–"}</div>
-      <div className="text-[10px] uppercase tracking-wide text-faint">pred</div>
     </div>
   );
 }
