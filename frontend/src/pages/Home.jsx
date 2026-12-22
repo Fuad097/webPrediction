@@ -9,6 +9,8 @@ import FilterRail from "../components/FilterRail";
 import FeaturedDetailPanel from "../components/FeaturedDetailPanel";
 import TrackRecordStrip from "../components/TrackRecordStrip";
 import UpsellCard from "../components/UpsellCard";
+import AppToolbar from "../components/AppToolbar";
+import TrendingBanner from "../components/TrendingBanner";
 
 export default function Home() {
   const { user, isFullAccess, accessLevel } = useAuth();
@@ -20,6 +22,7 @@ export default function Home() {
   const [league, setLeague] = useState("all");
   const [data, setData] = useState(null);
   const [loadState, setLoadState] = useState("loading");
+  const [sport, setSport] = useState("football"); // football has data; others are empty until wired
 
   // Resolve the day to show, once: today when it has fixtures, else the nearest
   // upcoming day that has fixtures, else the most recent day we hold.
@@ -100,6 +103,12 @@ export default function Home() {
 
   return (
     <div>
+      <AppToolbar sport={sport} onSportChange={setSport} />
+
+      {sport !== "football" ? (
+        <ComingSoon sport={sport} />
+      ) : (
+        <>
       {!user && <Hero />}
 
       <FeaturedStrip matches={featuredStripMatches} />
@@ -125,6 +134,11 @@ export default function Home() {
 
           {/* Center — the scores table. First on mobile. */}
           <main className="order-1 min-w-0 lg:order-2">
+            {featuredMatch && (
+              <div className="mb-4">
+                <TrendingBanner match={featuredMatch} />
+              </div>
+            )}
             <div className="mb-4 flex items-end justify-between gap-4">
               <div>
                 <h1 className="text-lg font-bold text-ink">Predictions</h1>
@@ -174,7 +188,24 @@ export default function Home() {
           </aside>
         </div>
       </section>
+        </>
+      )}
     </div>
+  );
+}
+
+function ComingSoon({ sport }) {
+  const label = sport.charAt(0).toUpperCase() + sport.slice(1);
+  return (
+    <section className="shell py-16">
+      <div className="card mx-auto flex max-w-lg flex-col items-center gap-2 px-6 py-16 text-center">
+        <p className="text-lg font-bold text-ink">{label} is coming</p>
+        <p className="max-w-sm text-sm text-muted">
+          No {label.toLowerCase()} matches are loaded yet. Once the {label.toLowerCase()} feed
+          is connected, its fixtures and predictions will appear here.
+        </p>
+      </div>
+    </section>
   );
 }
 

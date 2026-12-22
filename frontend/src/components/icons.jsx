@@ -72,3 +72,32 @@ export const ArrowLeftIcon = (p) => (
     <path d="M19 12H5M11 6l-6 6 6 6" />
   </Svg>
 );
+
+export const StarIcon = (p) => (
+  <Svg {...p}>
+    <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9L12 3.5z" />
+  </Svg>
+);
+
+export const BasketballIcon = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 3v18M3 12h18" />
+    <path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" />
+  </Svg>
+);
+
+export const HockeyIcon = (p) => (
+  <Svg {...p}>
+    <path d="M5 4v9a5 5 0 0 0 5 5h6" />
+    <path d="M16 18l3 1.5M16 18l3-1.5" />
+    <ellipse cx="7.5" cy="20" rx="3" ry="1.3" />
+  </Svg>
+);
+
+export const TrendingIcon = (p) => (
+  <Svg {...p}>
+    <path d="M3 17l6-6 4 4 8-8" />
+    <path d="M15 7h6v6" />
+  </Svg>
+);

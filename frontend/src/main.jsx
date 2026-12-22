@@ -12,6 +12,8 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Pricing from "./pages/Pricing";
 import Account from "./pages/Account";
+import About from "./pages/About";
+import News from "./pages/News";
 import NotFound from "./pages/NotFound";
 
 createRoot(document.getElementById("root")).render(
@@ -21,6 +23,8 @@ createRoot(document.getElementById("root")).render(
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Home />} />
+            <Route path="news" element={<News />} />
+            <Route path="about" element={<About />} />
             <Route path="match/:id" element={<MatchDetail />} />
             <Route path="pricing" element={<Pricing />} />
             <Route path="login" element={<Login />} />

@@ -39,6 +39,9 @@ export default function Layout() {
               <NavLink to="/pricing" className={navClass}>
                 Pricing
               </NavLink>
+              <NavLink to="/about" className={navClass}>
+                About
+              </NavLink>
             </nav>
           </div>
 
@@ -87,6 +90,9 @@ export default function Layout() {
               </Link>
               <Link to="/pricing" className="text-muted hover:text-ink">
                 Pricing
+              </Link>
+              <Link to="/about" className="text-muted hover:text-ink">
+                About
               </Link>
               <Link to="/account" className="text-muted hover:text-ink">
                 Account
