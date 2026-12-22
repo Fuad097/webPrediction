@@ -10,6 +10,7 @@ import FeaturedDetailPanel from "../components/FeaturedDetailPanel";
 import TrackRecordStrip from "../components/TrackRecordStrip";
 import UpsellCard from "../components/UpsellCard";
 import AppToolbar from "../components/AppToolbar";
+import SportsBar from "../components/SportsBar";
 import TrendingBanner from "../components/TrendingBanner";
 
 export default function Home() {
@@ -103,15 +104,20 @@ export default function Home() {
 
   return (
     <div>
-      <AppToolbar sport={sport} onSportChange={setSport} />
+      <AppToolbar />
 
       {sport !== "football" ? (
-        <ComingSoon sport={sport} />
+        <>
+          <SportsBar sport={sport} onSportChange={setSport} />
+          <ComingSoon sport={sport} />
+        </>
       ) : (
         <>
       {!user && <Hero />}
 
       <FeaturedStrip matches={featuredStripMatches} />
+
+      <SportsBar sport={sport} onSportChange={setSport} />
 
       <section className="shell py-6">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[216px_minmax(0,1fr)_320px]">

@@ -5,7 +5,7 @@ import AppToolbar from "../components/AppToolbar";
 export default function News() {
   return (
     <>
-      <AppToolbar showSports={false} />
+      <AppToolbar />
       <section className="shell py-10">
         <h1 className="text-lg font-bold text-ink">News</h1>
         <div className="card mt-4 flex flex-col items-center gap-1 px-6 py-16 text-center">
