@@ -84,7 +84,9 @@ body {
 
 @layer components {
   .shell {
-    @apply mx-auto w-full max-w-shell px-5 sm:px-6;
+    /* Full-bleed width — no centered side gutters. A modest horizontal padding keeps
+       content off the very edge; it grows a little on wider viewports. */
+    @apply w-full px-5 sm:px-6 lg:px-8 xl:px-10;
   }
 
   /* One primary button style (page invariant). transform/opacity only. */
