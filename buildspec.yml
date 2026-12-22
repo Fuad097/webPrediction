@@ -1,0 +1,27 @@
+# AWS CodeBuild: build the backend Lambda container image and push it to ECR.
+# Used for a console-only, no-local deploy (see docs/DEPLOY_LAMBDA.md).
+# The CodeBuild project must run in privileged mode (for `docker build`) and its
+# service role needs ECR push permissions (e.g. AmazonEC2ContainerRegistryPowerUser).
+version: 0.2
+
+env:
+  variables:
+    AWS_REGION: ca-central-1
+    ACCOUNT_ID: "511452423361"
+    REPO: webprediction-api
+
+phases:
+  pre_build:
+    commands:
+      - IMAGE_URI=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$REPO:latest
+      - echo "Logging in to ECR $IMAGE_URI"
+      - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
+  build:
+    commands:
+      - echo "Building Lambda image"
+      - docker build -f backend/Dockerfile.lambda -t $IMAGE_URI ./backend
+  post_build:
+    commands:
+      - echo "Pushing $IMAGE_URI"
+      - docker push $IMAGE_URI
+      - echo "Done. Image URI: $IMAGE_URI"
