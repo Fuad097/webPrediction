@@ -1,0 +1,16 @@
+# AWS Lambda container image for the backend (API + ingest + migrations).
+# Build + push to ECR, then create Lambdas from it (see docs/DEPLOY_LAMBDA.md).
+# One image, three handlers — set each Lambda's "Image config > Command":
+#   API      -> app.lambda_app.handler         (default below)
+#   ingest   -> app.lambda_app.ingest_handler
+#   migrate  -> app.lambda_app.migrate_handler
+FROM public.ecr.aws/lambda/python:3.12
+
+# Binary wheels (psycopg[binary], pandas, greenlet) need no build toolchain.
+COPY requirements.txt ${LAMBDA_TASK_ROOT}/
+RUN pip install --no-cache-dir -r ${LAMBDA_TASK_ROOT}/requirements.txt mangum==0.19.0
+
+# App source: app/, alembic/, alembic.ini, scripts/ ...
+COPY . ${LAMBDA_TASK_ROOT}/
+
+CMD ["app.lambda_app.handler"]
