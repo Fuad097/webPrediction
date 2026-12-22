@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 from dataclasses import dataclass
 
 import pandas as pd
@@ -54,9 +55,17 @@ def _s3_client():
     kwargs: dict[str, str] = {}
     if settings.aws_region:
         kwargs["region_name"] = settings.aws_region
-    # Explicit creds only when configured; otherwise boto3 falls back to its usual
-    # chain (env vars, shared config, IAM role).
-    if settings.aws_access_key_id and settings.aws_secret_access_key:
+    # Explicit creds only for long-term keys (dev/local). On Lambda or any
+    # assumed-role environment the runtime also injects AWS_SESSION_TOKEN, and the
+    # three temporary credentials must be used together; passing just the id+secret
+    # drops the token and AWS rejects it as InvalidAccessKeyId. When a session token
+    # is present we defer entirely to boto3's default chain (which uses all three and
+    # auto-refreshes).
+    if (
+        settings.aws_access_key_id
+        and settings.aws_secret_access_key
+        and not os.getenv("AWS_SESSION_TOKEN")
+    ):
         kwargs["aws_access_key_id"] = settings.aws_access_key_id
         kwargs["aws_secret_access_key"] = settings.aws_secret_access_key
     return boto3.client("s3", **kwargs)
