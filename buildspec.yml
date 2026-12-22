@@ -24,4 +24,4 @@ phases:
     commands:
       - echo "Pushing $IMAGE_URI"
       - docker push $IMAGE_URI
-      - echo "Done. Image URI: $IMAGE_URI"
+      - 'echo "Done. Image URI: $IMAGE_URI"'
