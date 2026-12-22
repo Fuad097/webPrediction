@@ -1,23 +1,88 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { kickoffTime, teamShort } from "../lib/format";
+import { ArrowLeftIcon, ArrowRightIcon } from "./icons";
 
 // Sofascore-style featured strip: a horizontal, scrollable rail of match chips sitting
 // above the scores layout. Each chip shows the two team short codes with the REAL score
 // when the result is known (live / finished), otherwise just the kickoff time. The
 // prediction is never shown here — it lives on the match detail. Tokens only.
+//
+// The native horizontal scrollbar is hidden; the rail is driven by subtle ‹ › edge
+// buttons (shown only when there is more to scroll) plus the usual wheel / touch.
 export default function FeaturedStrip({ matches }) {
+  const scroller = useRef(null);
+  const [atStart, setAtStart] = useState(true);
+  const [atEnd, setAtEnd] = useState(true);
+
+  const update = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    setAtStart(el.scrollLeft <= 1);
+    setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+  }, []);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [update, matches]);
+
+  const scrollByDir = (dir) => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(240, el.clientWidth * 0.8), behavior: "smooth" });
+  };
+
   if (!matches || matches.length === 0) return null;
 
   return (
     <div className="border-b border-line bg-surface">
-      <div className="shell py-3">
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <div className="relative">
+        <div ref={scroller} className="no-scrollbar shell flex gap-2 overflow-x-auto py-3">
           {matches.map((m) => (
             <Chip key={m.id} match={m} />
           ))}
         </div>
+
+        {/* Edge fades hint that the rail continues. */}
+        {!atStart && (
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-14 bg-gradient-to-r from-surface to-transparent" />
+        )}
+        {!atEnd && (
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-14 bg-gradient-to-l from-surface to-transparent" />
+        )}
+
+        {/* Arrow buttons replace the native scrollbar. */}
+        {!atStart && <EdgeButton dir={-1} onClick={() => scrollByDir(-1)} />}
+        {!atEnd && <EdgeButton dir={1} onClick={() => scrollByDir(1)} />}
       </div>
     </div>
+  );
+}
+
+function EdgeButton({ dir, onClick }) {
+  const side = dir < 0 ? "left-2" : "right-2";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={dir < 0 ? "Scroll left" : "Scroll right"}
+      className={[
+        "absolute top-1/2 z-10 -translate-y-1/2 flex h-8 w-8 items-center justify-center",
+        "rounded-full border border-line bg-surface text-muted shadow-sm",
+        "transition-colors duration-150 hover:border-faint hover:text-ink",
+        side,
+      ].join(" ")}
+    >
+      {dir < 0 ? <ArrowLeftIcon size={16} /> : <ArrowRightIcon size={16} />}
+    </button>
   );
 }
 

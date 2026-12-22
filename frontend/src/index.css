@@ -89,6 +89,16 @@ body {
     @apply w-full px-5 sm:px-6 lg:px-8 xl:px-10;
   }
 
+  /* Hide the native horizontal scrollbar (used by the featured strip); scrolling still
+     works via the arrow buttons, wheel and touch. */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   /* One primary button style (page invariant). transform/opacity only. */
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold;
