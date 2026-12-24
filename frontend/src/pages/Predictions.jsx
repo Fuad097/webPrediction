@@ -94,7 +94,7 @@ export default function Predictions() {
               onClick={() => set("d", d)}
               aria-pressed={on}
               className={`min-w-0 rounded-lg py-2 text-center transition-colors duration-150 ${
-                on ? "bg-ink text-bg" : dateSet.has(d) ? "bg-surf hover:bg-up" : "bg-surf text-dim hover:bg-up"
+                on ? "bg-accent text-accent-ink" : dateSet.has(d) ? "bg-surf hover:bg-up" : "bg-surf text-dim hover:bg-up"
               }`}
             >
               <div className={`text-xs ${on ? "" : "text-mid"}`}>{weekdayShort(d)}</div>

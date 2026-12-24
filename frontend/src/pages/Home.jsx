@@ -172,7 +172,7 @@ export default function Home() {
                 onClick={() => setParam("d", d)}
                 aria-pressed={on}
                 className={`min-w-0 rounded-lg py-2 text-center transition-colors duration-150 ${
-                  on ? "bg-ink text-bg" : hasData ? "bg-surf text-ink hover:bg-up" : "bg-surf text-dim hover:bg-up"
+                  on ? "bg-accent text-accent-ink" : hasData ? "bg-surf text-ink hover:bg-up" : "bg-surf text-dim hover:bg-up"
                 }`}
               >
                 <div className={`text-xs ${on ? "" : "text-mid"}`}>{weekdayShort(d)}</div>

@@ -17,7 +17,9 @@ const SECTIONS = [
 function Wordmark() {
   return (
     <Link to="/" className="flex items-center gap-2 text-ink">
-      <MarkIcon size={22} />
+      <span className="text-accent">
+        <MarkIcon size={22} />
+      </span>
       <span className="text-lg font-extrabold tracking-tight">{BRAND_NAME}</span>
     </Link>
   );
@@ -27,7 +29,7 @@ function topLink({ isActive }) {
   return [
     "relative flex h-14 items-center text-[15px] font-semibold transition-colors duration-150",
     isActive
-      ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-ink"
+      ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
       : "text-mid hover:text-ink",
   ].join(" ");
 }
@@ -141,7 +143,7 @@ export default function Layout() {
             end={s.end}
             className={({ isActive }) =>
               `flex h-14 items-center justify-center text-[13px] font-semibold ${
-                isActive ? "text-ink" : "text-dim"
+                isActive ? "text-accent" : "text-dim"
               }`
             }
           >

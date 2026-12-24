@@ -81,7 +81,7 @@ export default function MatchDetail() {
               onClick={() => setParams({ tab: t.id }, { replace: true })}
               className={`relative shrink-0 px-4 py-3.5 text-[15px] font-semibold transition-colors duration-150 ${
                 tab === t.id
-                  ? "text-ink after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-ink"
+                  ? "text-ink after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-accent"
                   : "text-mid hover:text-ink"
               }`}
             >

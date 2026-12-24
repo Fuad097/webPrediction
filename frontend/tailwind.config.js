@@ -1,7 +1,6 @@
 /** @type {import('tailwindcss').Config} */
-// Colours are CSS custom properties declared in src/index.css, taken verbatim from the
-// PreSport spec ("Dizayn qaydaları"). Grey tones carry the UI; colour only where it
-// means something: --live (live / wrong) and --good (correct).
+// Colours are CSS custom properties declared in src/index.css: the Formline palette
+// (near-black + lime accent). --live (live / wrong) and --good (correct) keep their meaning.
 export default {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {
@@ -21,8 +20,8 @@ export default {
         "surface-2": "rgb(var(--up) / <alpha-value>)",
         muted: "rgb(var(--mid) / <alpha-value>)",
         faint: "rgb(var(--dim) / <alpha-value>)",
-        accent: "rgb(var(--ink) / <alpha-value>)",
-        "accent-ink": "rgb(var(--bg) / <alpha-value>)",
+        accent: "rgb(var(--accent) / <alpha-value>)",
+        "accent-ink": "rgb(var(--accent-ink) / <alpha-value>)",
         win: "rgb(var(--good) / <alpha-value>)",
         loss: "rgb(var(--live) / <alpha-value>)",
       },

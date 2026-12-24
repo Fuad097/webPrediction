@@ -1,33 +1,40 @@
-/* Hallmark · floor-only restyle to a locked spec (PreSport "Dizayn qaydaları"): tokens, font and colour meaning come from the spec, not a dealt theme.
-   critique: grey UI, colour only for live/wrong (red) and correct (green), always paired with ✓ / ✕; Archivo with tabular figures. */
+/* Hallmark · floor-only restyle: PreSport structure and Archivo from the spec, colours from the earlier Formline palette at the user's request.
+   critique: black UI with one lime accent for brand and selection; live/wrong red and correct green always paired with ✓ / ✕; tabular figures. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* Spec tokens (hex → r g b so Tailwind can apply alpha). */
+/* Formline palette (user's choice over the spec's greys): near-black surfaces, a lime
+   accent for brand and selected states. Correct (--good) and live/wrong (--live) keep
+   their meaning and always travel with ✓ / ✕. */
 [data-theme="dark"] {
-  --bg: 21 21 21;      /* #151515 */
-  --surf: 28 28 28;    /* #1c1c1c */
-  --up: 38 38 38;      /* #262626 */
-  --line: 48 48 48;    /* #303030 */
-  --ink: 236 236 233;  /* #ecece9 */
-  --mid: 176 176 171;  /* #b0b0ab */
-  --dim: 150 150 145;  /* #969691 */
-  --live: 242 105 95;  /* #f2695f */
-  --good: 98 189 136;  /* #62bd88 */
+  --bg: 13 15 18;
+  --surf: 20 23 28;
+  --up: 28 32 39;
+  --line: 42 48 57;
+  --ink: 233 237 243;
+  --mid: 150 160 173;
+  --dim: 118 128 141;
+  --accent: 198 242 78;
+  --accent-ink: 18 22 10;
+  --live: 248 113 113;
+  --good: 52 199 120;
   color-scheme: dark;
 }
 
 [data-theme="light"] {
-  --bg: 239 239 237;   /* #efefed */
-  --surf: 249 249 248; /* #f9f9f8 */
-  --up: 233 233 230;   /* #e9e9e6 */
-  --line: 220 220 217; /* #dcdcd9 */
-  --ink: 26 26 26;     /* #1a1a1a */
-  --mid: 80 80 77;     /* #50504d */
-  --dim: 101 101 98;   /* #656562 */
-  --live: 191 47 39;   /* #bf2f27 */
-  --good: 28 117 68;   /* #1c7544 */
+  --bg: 246 246 243;
+  --surf: 255 255 255;
+  --up: 240 241 237;
+  --line: 223 224 219;
+  --ink: 24 27 32;
+  --mid: 88 96 106;
+  --dim: 110 118 128;
+  --accent: 45 106 32;
+  --accent-ink: 246 251 238;
+  --live: 199 54 54;
+  --good: 22 143 85;
   color-scheme: light;
 }
 
@@ -56,7 +63,7 @@ body {
 }
 
 *:focus-visible {
-  outline: 2px solid rgb(var(--ink));
+  outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -95,7 +102,7 @@ body {
   }
   /* The one primary button: light on dark, dark on light. */
   .btn-primary {
-    @apply btn bg-ink text-bg hover:opacity-90;
+    @apply btn bg-accent text-accent-ink hover:opacity-90;
   }
   .btn-accent {
     @apply btn-primary;
@@ -144,6 +151,6 @@ body {
     @apply transition-[background-color,color] duration-150 hover:text-ink;
   }
   .pill-on {
-    @apply bg-ink text-bg hover:text-bg;
+    @apply bg-accent text-accent-ink hover:text-accent-ink;
   }
 }
