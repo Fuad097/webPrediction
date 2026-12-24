@@ -5,6 +5,7 @@ import { dayMonth, localToday, longDate, pct, weekDays, weekdayShort, dayOfMonth
 import { isExperimental, leagueCode, leagueShort, leagueTitle } from "../lib/leagues";
 import { leadPrediction, pick1x2, pickCorrect, pickLabel } from "../lib/predict";
 import { useFavourites } from "../lib/favourites";
+import { useLiveMatches } from "../context/FeedContext";
 import { LeagueMark, TeamCrest } from "../components/Crest";
 import MatchLine from "../components/MatchLine";
 import PickBar from "../components/PickBar";
@@ -65,7 +66,7 @@ export default function Home() {
     };
   }, [day]);
 
-  const matches = data?.date === day ? data.matches : data ? [] : null;
+  const matches = useLiveMatches(data?.date === day ? data.matches : data ? [] : null);
 
   // Search and league narrow the day first; the status filters count what is left.
   const scoped = useMemo(() => {
@@ -269,7 +270,7 @@ export default function Home() {
                 <li key={m.id} className="border-t border-line py-3 first:border-t-0">
                   <Link to={`/match/${m.id}`} className="block">
                     <div className="flex items-center gap-2 text-sm font-semibold">
-                      <TeamCrest name={m.home_team} size={16} />
+                      <TeamCrest name={m.home_team} logo={m.home_logo} size={16} />
                       <span className="min-w-0 flex-1 truncate">
                         {m.home_team} v {m.away_team}
                       </span>

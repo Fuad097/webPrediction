@@ -8,6 +8,7 @@ import { hasScore, leadPrediction, overProb, pick1x2, pickCorrect } from "../lib
 import { LeagueMark, TeamCrest } from "../components/Crest";
 import MatchStatus from "../components/MatchStatus";
 import PickBar, { Verdict } from "../components/PickBar";
+import { useLiveMatches } from "../context/FeedContext";
 
 function pickDefaultDay(dates, today) {
   if (!dates.length || dates.includes(today)) return today;
@@ -52,9 +53,10 @@ export default function Predictions() {
     setParams(next, { replace: true });
   }
 
+  const withLive = useLiveMatches(data?.matches ?? null);
   const matches = useMemo(
-    () => (data?.matches ?? []).filter((m) => (m.predictions ?? []).length > 0),
-    [data],
+    () => (withLive ?? []).filter((m) => (m.predictions ?? []).length > 0),
+    [withLive],
   );
   const leagues = [...new Set(matches.map((m) => m.league))].sort((a, b) =>
     leagueShort(a).localeCompare(leagueShort(b)),
@@ -187,13 +189,13 @@ function Row({ match }) {
       <MatchStatus match={match} className="text-[13px]" />
       <div className="min-w-0 space-y-1">
         {[
-          [match.home_team, match.home_score],
-          [match.away_team, match.away_score],
-        ].map(([name, score]) => (
+          [match.home_team, match.home_score, match.home_logo],
+          [match.away_team, match.away_score, match.away_logo],
+        ].map(([name, score, logo]) => (
           <div key={name} className="flex min-w-0 items-center gap-2">
-            <TeamCrest name={name} size={16} />
+            <TeamCrest name={name} logo={logo} size={16} />
             <span className="truncate">{name}</span>
-            {scored && <span className="font-semibold">{score}</span>}
+            {scored && <span className={`font-semibold ${match.status === "live" ? "text-live" : ""}`}>{score}</span>}
           </div>
         ))}
       </div>

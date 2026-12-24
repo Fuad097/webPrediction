@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
+import { FeedProvider } from "./context/FeedContext";
 import Layout from "./components/Layout";
 import RequireAuth from "./components/RequireAuth";
 import Home from "./pages/Home";
@@ -22,6 +23,7 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
+        <FeedProvider>
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Home />} />
@@ -46,6 +48,7 @@ createRoot(document.getElementById("root")).render(
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
+        </FeedProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

@@ -8,6 +8,7 @@ import { hasScore, leadPrediction, modelPrediction, pick1x2, pickCorrect } from 
 import { LeagueMark, TeamCrest } from "../components/Crest";
 import PickBar, { Verdict } from "../components/PickBar";
 import { LockIcon } from "../components/icons";
+import { useFeed, withLive } from "../context/FeedContext";
 
 const TABS = [
   { id: "details", label: "Details" },
@@ -20,8 +21,10 @@ const TABS = [
 export default function MatchDetail() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
-  const [match, setMatch] = useState(null);
+  const [raw, setMatch] = useState(null);
   const [status, setStatus] = useState("loading");
+  const { live } = useFeed();
+  const match = withLive(raw, live);
 
   useEffect(() => {
     let alive = true;
@@ -115,7 +118,7 @@ function Scoreboard({ match }) {
   const live = match.status === "live";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 py-6 m:py-8">
-      <Side name={match.home_team} />
+      <Side name={match.home_team} logo={match.home_logo} />
       <div className="text-center">
         {scored ? (
           <div className={`tnum text-4xl font-extrabold m:text-6xl ${live ? "text-live" : "text-ink"}`}>
@@ -125,18 +128,26 @@ function Scoreboard({ match }) {
           <div className="tnum text-3xl font-extrabold text-ink m:text-5xl">{clock(match.kickoff_utc) ?? "TBD"}</div>
         )}
         <div className={`mt-2 text-sm font-semibold ${live ? "text-live" : "text-mid"}`}>
-          {live ? "Live" : match.status === "finished" ? "Full time" : kickoffLong(match.kickoff_utc) ?? "Kick-off to be confirmed"}
+          {live
+            ? match.status_short === "HT"
+              ? "Half time"
+              : match.minute != null
+                ? `Live, ${match.minute}′`
+                : "Live"
+            : match.status === "finished"
+              ? "Full time"
+              : kickoffLong(match.kickoff_utc) ?? "Kick-off to be confirmed"}
         </div>
       </div>
-      <Side name={match.away_team} />
+      <Side name={match.away_team} logo={match.away_logo} />
     </div>
   );
 }
 
-function Side({ name }) {
+function Side({ name, logo }) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-3 text-center">
-      <TeamCrest name={name} size={56} />
+      <TeamCrest name={name} logo={logo} size={56} />
       <span className="text-lg font-bold [overflow-wrap:break-word] min-w-0 m:text-xl">{name}</span>
     </div>
   );
@@ -146,6 +157,7 @@ function DetailsTab({ match }) {
   const rows = [
     ["Kick-off", kickoffLong(match.kickoff_utc) ?? "To be confirmed"],
     ["Competition", leagueLong(match.league)],
+    ["Round", match.round],
     ["Season", match.season],
     ["Status", match.status === "finished" ? "Full time" : match.status === "live" ? "Live" : "Not started"],
     hasScore(match) ? ["Score", `${match.home_score}:${match.away_score}`] : null,

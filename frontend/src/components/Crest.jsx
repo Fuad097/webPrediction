@@ -1,10 +1,25 @@
+import { useState } from "react";
 import { teamInitials } from "../lib/format";
-import { leagueCode } from "../lib/leagues";
+import { leagueCode, LOGOS_ENABLED } from "../lib/leagues";
 
-// Logo slots. The feed carries no API-Football ids yet, so there is no real logo to
-// show: the spec's fallback is the name's initials. When ids arrive, a <img> from our
-// own S3 copy goes here, behind LOGOS_ENABLED.
-export function TeamCrest({ name, size = 18 }) {
+// Logo slots: the club's logo when the feed has one (live.json today), otherwise the
+// name's initials — the spec's fallback. LOGOS_ENABLED switches every logo off at once.
+export function TeamCrest({ name, size = 18, logo = null }) {
+  const [broken, setBroken] = useState(false);
+  if (LOGOS_ENABLED && logo && !broken) {
+    return (
+      <img
+        src={logo}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        onError={() => setBroken(true)}
+        className="shrink-0 object-contain"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   return (
     <span
       aria-hidden="true"

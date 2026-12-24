@@ -40,8 +40,8 @@ export default function MatchLine({ match, fav, onToggleFav }) {
         className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 s:grid-cols-[minmax(0,1fr)_auto_150px]"
       >
         <div className="min-w-0 space-y-1">
-          <Team name={match.home_team} strong={finished && homeWon} dim={finished && awayWon} />
-          <Team name={match.away_team} strong={finished && awayWon} dim={finished && homeWon} />
+          <Team name={match.home_team} logo={match.home_logo} strong={finished && homeWon} dim={finished && awayWon} />
+          <Team name={match.away_team} logo={match.away_logo} strong={finished && awayWon} dim={finished && homeWon} />
         </div>
 
         <div className="tnum w-5 space-y-1 text-right text-[15px] font-semibold">
@@ -79,10 +79,10 @@ export default function MatchLine({ match, fav, onToggleFav }) {
   );
 }
 
-function Team({ name, strong, dim }) {
+function Team({ name, logo, strong, dim }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <TeamCrest name={name} size={18} />
+      <TeamCrest name={name} logo={logo} size={18} />
       <span
         className={`truncate text-[15px] ${dim ? "text-dim" : "text-ink"} ${
           strong && !dim ? "font-semibold" : ""

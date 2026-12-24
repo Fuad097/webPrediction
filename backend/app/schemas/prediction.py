@@ -87,9 +87,23 @@ class PredictionOut(BaseModel):
         )
 
 
+def _api_fixture_id(match: Match) -> str | None:
+    """Upstream API-Football fixture id (kept in a prediction's `extra`), as a string."""
+    for p in match.predictions:
+        raw = (p.extra or {}).get("api_fixture_id")
+        if raw in (None, ""):
+            continue
+        try:
+            return str(int(float(raw)))
+        except (TypeError, ValueError):
+            return str(raw)
+    return None
+
+
 class MatchOut(BaseModel):
     id: int
     fixture_id: str
+    api_fixture_id: str | None = None
     league: str
     country: str | None = None
     season: str | None = None
@@ -109,6 +123,7 @@ class MatchOut(BaseModel):
         return cls(
             id=match.id,
             fixture_id=match.fixture_id,
+            api_fixture_id=_api_fixture_id(match),
             league=match.league,
             country=match.country,
             season=match.season,

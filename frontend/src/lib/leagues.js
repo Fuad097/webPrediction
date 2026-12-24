@@ -21,12 +21,21 @@ const COUNTRY = {
 const WORD = { i: "I", ii: "II", iii: "III", mls: "MLS", a: "A", b: "B", "1": "1", "2": "2" };
 
 // Leagues whose predictions are shown but kept out of the Track Record figures
-// (spec: "Eksperimental liqalar", e.g. Azerbaijan). Edit this list as the team decides.
+// (spec: "Eksperimental liqalar"). The bot's predictions.json flags them; this list is
+// only the fallback until that file has loaded.
 export const EXPERIMENTAL_LEAGUES = new Set(["aze_premier_league"]);
 
-// Club and league logos: the feed has no API-Football team/league ids yet, so there is
-// nothing to fetch. Until then every logo slot shows initials (the spec's fallback).
-export const LOGOS_ENABLED = false;
+// Club logos. The spec wants them served from our own S3 copy and switchable off in one
+// place (the rights are not API-Football's). Until the copy exists, the logo URLs come
+// straight from the bot's live.json; set this to false to show initials everywhere.
+export const LOGOS_ENABLED = true;
+
+// League names and flags from the bot's predictions.json, set once by FeedProvider.
+// Anything missing falls back to reading the slug.
+let DIRECTORY = {};
+export function setLeagueDirectory(dir) {
+  DIRECTORY = dir && typeof dir === "object" ? dir : {};
+}
 
 function titleCase(words) {
   return words
@@ -35,6 +44,17 @@ function titleCase(words) {
 }
 
 export function parseLeague(slug) {
+  const known = DIRECTORY[slug];
+  if (known?.name) {
+    const country = known.country || "";
+    // "Azerbaijan Premier League" -> "Premier League" under the "Azerbaijan" heading.
+    const name =
+      country && known.name.toLowerCase().startsWith(country.toLowerCase() + " ")
+        ? known.name.slice(country.length + 1)
+        : known.name;
+    const code = String(slug || "").split("_")[0].toUpperCase();
+    return { code: COUNTRY[code.toLowerCase()] ? code : "", country, name };
+  }
   const parts = String(slug || "").toLowerCase().split("_").filter(Boolean);
   if (parts.length === 0) return { code: "", country: "", name: String(slug || "") };
   const code = parts[0];
@@ -64,5 +84,7 @@ export function leagueCode(slug) {
 }
 
 export function isExperimental(slug) {
+  const known = DIRECTORY[slug];
+  if (known && typeof known.experimental === "boolean") return known.experimental;
   return EXPERIMENTAL_LEAGUES.has(slug);
 }

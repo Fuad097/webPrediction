@@ -6,6 +6,7 @@ import { isExperimental, leagueTitle } from "../lib/leagues";
 import { leadPrediction, pick1x2, pickCorrect } from "../lib/predict";
 import { TeamCrest } from "../components/Crest";
 import { Verdict } from "../components/PickBar";
+import { useFeed } from "../context/FeedContext";
 
 // Markets as the grading feed names them.
 const MARKETS = [
@@ -22,6 +23,7 @@ const MARKETS = [
 // Spec "Track Record": public, wrong predictions stay in. Only figures the grading
 // feed publishes are shown. No claim of beating the market.
 export default function TrackRecord() {
+  useFeed(); // re-render once league names arrive
   const [rows, setRows] = useState(null);
   const [chosen, setChosen] = useState("outcome");
   const [recent, setRecent] = useState(null);

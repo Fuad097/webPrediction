@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     predictions_log_key: str = "prediction_log.csv"
     predictions_manifest_key: str = "manifest.json"
     ingest_local_csv: str = ""
+    # Bot JSON files read by /api/live and /api/leagues (same bucket and prefix).
+    live_json_key: str = "live.json"
+    predictions_json_key: str = "predictions.json"
+    live_cache_seconds: float = 30.0
+    # A live fixture the bot has not refreshed for this long is treated as stale and dropped.
+    live_stale_minutes: int = 15
+    meta_cache_seconds: float = 600.0
     # Sidecar file recording the sha256 of each file last ingested, so an unchanged file
     # (per the S3 manifest) is skipped next run. Best-effort: if it is unwritable the
     # ingest still runs, just without the skip optimisation.

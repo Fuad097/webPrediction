@@ -88,6 +88,10 @@ export const api = {
       (rows ?? []).map((r) => ({ ...r, market: MARKET_ALIAS[r.market] ?? r.market })),
     ),
 
+  // live scores (bot's live.json) and league names (bot's predictions.json)
+  live: () => request("/live", { auth: false }),
+  leagues: () => request("/leagues", { auth: false }),
+
   // billing
   checkout: (plan) => request("/billing/checkout", { method: "POST", body: { plan } }),
   portal: () => request("/billing/portal"),
