@@ -184,15 +184,13 @@ function LeagueItem({ label, count, active, onClick }) {
 }
 
 function AccessBadge({ level }) {
-  const full = level === "subscriber" || level === "trial";
+  const full = level === "pro";
   const copy =
-    level === "subscriber"
-      ? "Subscriber — full reports unlocked"
-      : level === "trial"
-        ? "Trial active — full reports unlocked"
-        : level === "expired"
-          ? "Trial ended — scores only"
-          : "Guest — predicted scores only";
+    level === "pro"
+      ? "Pro — full report unlocked"
+      : level === "free"
+        ? "Free account — 1X2, BTTS & Over/Under"
+        : "Guest — 1X2 pick only";
 
   return (
     <div className="flex items-start gap-2 rounded-card border border-line bg-surface px-3 py-2.5 text-xs">

@@ -1,14 +1,15 @@
 import { Link } from "react-router-dom";
+import { BRAND_NAME } from "../lib/brand";
 
 // Honest, generic description of the product — no invented claims or numbers.
 export default function About() {
   return (
     <section className="shell py-12">
       <div className="max-w-2xl">
-        <h1 className="text-3xl font-bold tracking-tight text-ink">About Formline</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-ink">About {BRAND_NAME}</h1>
 
         <p className="mt-4 text-base leading-relaxed text-muted">
-          Formline publishes model-driven football predictions. Two models — one
+          {BRAND_NAME} publishes model-driven football predictions. Two models — one
           statistical, one machine-learning — call each fixture: the likely score, the
           winner, goals, both-teams-to-score, corners and cards.
         </p>

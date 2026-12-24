@@ -1,7 +1,8 @@
-"""Phase 4 — server-side access trimming (guest vs trial vs subscriber vs expired).
+"""Server-side access trimming — 3 tiers (guest / free / pro).
 
-The core promise: guests and expired-trial users see ONLY the score; trial-active and
-subscribed users see every market. Enforced on the response, never trusted to the client.
+PreSport access table: guest sees 1X2 only; a registered, non-Pro account (free) adds
+BTTS + Over/Under 2.5; trial-active and subscribed users (pro) see every market,
+including the exact score. Enforced on the response, never trusted to the client.
 """
 from __future__ import annotations
 
@@ -11,10 +12,15 @@ from tests.conftest import auth
 
 pytestmark = pytest.mark.asyncio
 
-# Fields that must be present for everyone (the score market).
-SCORE_FIELDS = ["most_likely_score", "pred_home_goals", "pred_away_goals"]
-# Fields that must be withheld (None) from trimmed users.
-GATED_FIELDS = ["prob_home_win", "over_under", "prob_btts_yes", "pred_corners", "prob_red_card"]
+# 1X2 — visible to everyone, guests included.
+GUEST_FIELDS = ["prob_home_win", "prob_draw", "prob_away_win", "pred_1x2"]
+# Added for a registered free account.
+FREE_FIELDS = ["prob_btts_yes", "prob_btts_no", "over_under"]
+# Pro-only, including the exact score (NEVER sent to guest/free).
+PRO_FIELDS = [
+    "most_likely_score", "pred_home_goals", "pred_away_goals",
+    "pred_corners", "pred_cards", "prob_red_card",
+]
 
 
 def _first_pred(payload: dict) -> dict:
@@ -22,56 +28,66 @@ def _first_pred(payload: dict) -> dict:
     return payload["matches"][0]["predictions"][0]
 
 
-async def test_guest_sees_score_only(client, seed):
+async def test_guest_sees_1x2_only(client, seed):
     r = await client.get("/api/predictions", params={"date": seed["date"]})
     assert r.status_code == 200
     body = r.json()
     assert body["access_level"] == "guest"
     assert body["is_full_access"] is False
     pred = _first_pred(body)
-    assert pred["most_likely_score"] == "1-1"
-    for f in SCORE_FIELDS:
-        assert pred[f] is not None
-    for f in GATED_FIELDS:
-        assert pred[f] is None
+    # 1X2 is open to guests...
+    for f in GUEST_FIELDS:
+        assert pred[f] is not None, f
+    # ...but BTTS/OU and every Pro market (exact score included) are withheld.
+    for f in FREE_FIELDS + PRO_FIELDS:
+        assert pred[f] is None, f
     assert pred["locked"] is True
-    assert "winner_1x2" in pred["locked_markets"]
+    assert "winner_1x2" in pred["visible_markets"]
+    assert "score" in pred["locked_markets"]
 
 
-async def test_expired_trial_is_trimmed_like_guest(client, seed):
+async def test_expired_trial_is_free_tier(client, seed):
     r = await client.get("/api/predictions", params={"date": seed["date"]},
                          headers=auth(seed["expired_token"]))
     body = r.json()
-    assert body["access_level"] == "expired"
+    assert body["access_level"] == "free"
     assert body["is_full_access"] is False
     pred = _first_pred(body)
-    for f in GATED_FIELDS:
-        assert pred[f] is None
+    # Free adds BTTS + Over/Under 2.5 on top of 1X2...
+    for f in GUEST_FIELDS + FREE_FIELDS:
+        assert pred[f] is not None, f
+    # ...but the exact score and the rest stay Pro-only.
+    for f in PRO_FIELDS:
+        assert pred[f] is None, f
     assert pred["locked"] is True
+    assert "btts" in pred["visible_markets"]
+    assert "score" in pred["locked_markets"]
 
 
 async def test_trial_user_sees_full_report(client, seed):
     r = await client.get("/api/predictions", params={"date": seed["date"]},
                          headers=auth(seed["trial_token"]))
     body = r.json()
-    assert body["access_level"] == "trial"
+    assert body["access_level"] == "pro"
     assert body["is_full_access"] is True
     pred = _first_pred(body)
-    for f in GATED_FIELDS:
-        assert pred[f] is not None
+    for f in GUEST_FIELDS + FREE_FIELDS + PRO_FIELDS:
+        assert pred[f] is not None, f
+    assert pred["most_likely_score"] == "1-1"
     assert pred["over_under"] == {"2.5": {"over": 0.55, "under": 0.45}}
     assert pred["locked"] is False
+    assert pred["locked_markets"] == []
 
 
 async def test_subscriber_sees_full_report(client, seed):
     r = await client.get("/api/predictions", params={"date": seed["date"]},
                          headers=auth(seed["sub_token"]))
     body = r.json()
-    assert body["access_level"] == "subscriber"
+    assert body["access_level"] == "pro"
     assert body["is_full_access"] is True
     pred = _first_pred(body)
-    for f in GATED_FIELDS:
-        assert pred[f] is not None
+    for f in GUEST_FIELDS + FREE_FIELDS + PRO_FIELDS:
+        assert pred[f] is not None, f
 
 
 async def test_prediction_dates_lists_match_days(client, seed):
@@ -82,11 +98,13 @@ async def test_prediction_dates_lists_match_days(client, seed):
 
 async def test_match_detail_respects_access(client, seed):
     mid = seed["match_id"]
+    # Guest sees 1X2 but not the Pro-only exact score.
     guest = (await client.get(f"/api/match/{mid}")).json()
-    assert guest["predictions"][0]["prob_home_win"] is None
+    assert guest["predictions"][0]["prob_home_win"] is not None
+    assert guest["predictions"][0]["most_likely_score"] is None
 
     full = (await client.get(f"/api/match/{mid}", headers=auth(seed["trial_token"]))).json()
-    assert full["predictions"][0]["prob_home_win"] is not None
+    assert full["predictions"][0]["most_likely_score"] is not None
 
 
 async def test_match_not_found(client, seed):

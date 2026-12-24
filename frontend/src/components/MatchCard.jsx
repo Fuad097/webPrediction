@@ -1,15 +1,16 @@
 import { Link } from "react-router-dom";
-import { kickoffTime, MODEL_LABEL } from "../lib/format";
+import { kickoffTime, MODEL_LABEL, pct } from "../lib/format";
 import { LockIcon, ArrowRightIcon } from "./icons";
 import ProbBar from "./ProbBar";
 
-// One fixture. Everyone sees the predicted score(s); the 1X2 teaser and full report are
-// shown only when the payload is unlocked (full access) — the server already withheld
-// the gated fields for guests, so `prob_home_win == null` is the signal.
+// One fixture. Everyone sees the 1X2 pick; the exact score and the rest of the report
+// are Pro-only. The server withholds what the tier can't see, so `most_likely_score`
+// present signals Pro and `prob_home_win` present signals the fixture has a prediction.
 export default function MatchCard({ match }) {
   const preds = match.predictions ?? [];
-  const full = preds.some((p) => p.prob_home_win !== null && p.prob_home_win !== undefined);
   const lead = preds.find((p) => p.model === "math") ?? preds[0];
+  const hasWinner = preds.some((p) => p.prob_home_win !== null && p.prob_home_win !== undefined);
+  const isPro = preds.some((p) => p.most_likely_score !== null && p.most_likely_score !== undefined);
 
   return (
     <Link
@@ -26,20 +27,20 @@ export default function MatchCard({ match }) {
           <TeamRow name={match.home_team} />
           <TeamRow name={match.away_team} className="mt-1.5" />
         </div>
-        <ScoreColumn preds={preds} lead={lead} />
+        <ScoreColumn preds={preds} lead={lead} isPro={isPro} />
       </div>
 
       <div className="mt-4 border-t border-line pt-3">
-        {full && lead ? (
+        {hasWinner && lead ? (
           <ProbBar home={lead.prob_home_win} draw={lead.prob_draw} away={lead.prob_away_win} />
         ) : (
           <span className="flex items-center gap-1.5 text-xs text-faint">
             <LockIcon size={14} />
-            Full report: winner, goals, BTTS, corners, cards
+            No prediction for this fixture
           </span>
         )}
         <span className="mt-2 flex items-center gap-1 text-xs font-medium text-accent">
-          {full ? "View report" : "Unlock report"}
+          {isPro ? "View full report" : "Unlock full report"}
           <ArrowRightIcon size={13} />
         </span>
       </div>
@@ -53,11 +54,26 @@ function TeamRow({ name, className = "" }) {
   );
 }
 
-function ScoreColumn({ preds, lead }) {
-  if (!lead?.most_likely_score) {
+function ScoreColumn({ preds, lead, isPro }) {
+  // Guest/free: headline the 1X2 pick (the exact score is Pro-only and withheld).
+  if (!isPro) {
+    if (lead && lead.prob_home_win != null) {
+      const picks = [
+        { k: "1", v: lead.prob_home_win },
+        { k: "X", v: lead.prob_draw },
+        { k: "2", v: lead.prob_away_win },
+      ];
+      const top = picks.reduce((a, b) => (b.v > a.v ? b : a));
+      return (
+        <div className="text-right">
+          <div className="tnum font-mono text-2xl font-bold text-ink">{top.k}</div>
+          <div className="text-[11px] text-faint">{pct(top.v)} pick</div>
+        </div>
+      );
+    }
     return <span className="tnum font-mono text-2xl font-bold text-faint">–</span>;
   }
-  // If both models predict the same scoreline, show it once; else show each.
+  // Pro: headline the exact score. Same scoreline from both models -> show once.
   const scores = preds.map((p) => p.most_likely_score).filter(Boolean);
   const allSame = scores.length > 0 && scores.every((s) => s === scores[0]);
 

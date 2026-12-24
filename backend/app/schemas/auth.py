@@ -35,7 +35,8 @@ class MeResponse(BaseModel):
     """`/auth/me` — the account plus its derived access state (for the UI)."""
 
     user: UserOut
-    access_level: str
+    access_level: str          # detailed internal state: trial | subscriber | expired
+    tier: str                  # the 3 content tiers the UI gates on: guest | free | pro
     is_full_access: bool
     trial_active: bool
     trial_ends_at: datetime | None = None

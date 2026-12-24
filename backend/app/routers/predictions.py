@@ -1,8 +1,9 @@
-"""Predictions router — list by date and single match, trimmed by access level.
+"""Predictions router — list by date and single match, trimmed by access tier.
 
-The access context (guest/trial/subscriber/expired) decides `full` once per request;
-the MatchOut/PredictionOut serializers withhold every non-score market when `full` is
-False. No endpoint here requires auth — guests get the trimmed payload.
+The access context resolves one tier per request (guest -> 1X2; free -> + BTTS,
+Over/Under 2.5; pro -> everything); the MatchOut/PredictionOut serializers fill only
+that tier's markets and leave the rest None. No endpoint here requires auth — guests
+get the guest-tier payload.
 """
 from __future__ import annotations
 
@@ -45,13 +46,13 @@ async def list_predictions(
         stmt = stmt.where(Match.league == league)
 
     matches = list(await db.scalars(stmt)) if date is not None else []
-    full = ctx.is_full_access
+    tier = ctx.tier
     return PredictionsResponse(
         date=date,
-        access_level=ctx.level.value,
-        is_full_access=full,
+        access_level=tier,
+        is_full_access=ctx.is_full_access,
         count=len(matches),
-        matches=[MatchOut.from_model(m, full=full) for m in matches],
+        matches=[MatchOut.from_model(m, tier=tier) for m in matches],
     )
 
 
@@ -79,4 +80,4 @@ async def get_match(
     )
     if match is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
-    return MatchOut.from_model(match, full=ctx.is_full_access)
+    return MatchOut.from_model(match, tier=ctx.tier)

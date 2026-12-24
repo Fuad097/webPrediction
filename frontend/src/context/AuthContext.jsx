@@ -65,6 +65,7 @@ export function AuthProvider({ children }) {
       me,
       user: me?.user ?? null,
       accessLevel: me?.access_level ?? "guest",
+      tier: me?.tier ?? "guest",
       isFullAccess: Boolean(me?.is_full_access),
       loading,
       login,

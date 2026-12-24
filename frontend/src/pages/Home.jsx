@@ -14,7 +14,7 @@ import SportsBar from "../components/SportsBar";
 import TrendingBanner from "../components/TrendingBanner";
 
 export default function Home() {
-  const { user, isFullAccess, accessLevel } = useAuth();
+  const { user, isFullAccess, tier } = useAuth();
   const [today] = useState(() => todayIso()); // real current date, America/Toronto
   const [date, setDate] = useState(null); // null => not resolved yet
   const [dates, setDates] = useState([]); // every match day present in the DB, ascending
@@ -134,7 +134,7 @@ export default function Home() {
               league={league}
               onLeagueChange={setLeague}
               leagues={leagues}
-              accessLevel={accessLevel}
+              accessLevel={tier}
             />
           </aside>
 

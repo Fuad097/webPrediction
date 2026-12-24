@@ -40,8 +40,8 @@ export default function Pricing() {
         </h1>
         <p className="mt-3 text-lg text-muted">
           Start with 3 free days. Keep going from {CURRENCY}
-          {PLANS[0].price} a month. Guests always see the predicted score; a subscription
-          opens the full report.
+          {PLANS[0].price} a month. Guests see the 1X2 pick, a free account adds BTTS and
+          Over/Under, and Pro opens the full report.
         </p>
       </div>
 

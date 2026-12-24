@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 import { BallIcon } from "./icons";
+import { BRAND_NAME } from "../lib/brand";
 
 function Wordmark() {
   return (
@@ -9,9 +10,7 @@ function Wordmark() {
       <span className="text-accent">
         <BallIcon size={22} />
       </span>
-      <span className="text-[15px] font-bold tracking-tight">
-        Form<span className="text-muted">line</span>
-      </span>
+      <span className="text-[15px] font-bold tracking-tight">{BRAND_NAME}</span>
     </Link>
   );
 }

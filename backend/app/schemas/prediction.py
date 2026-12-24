@@ -1,10 +1,12 @@
 """Prediction / match / track-record response schemas.
 
-Access trimming (BUILD_PROMPT access model, DATA_CONTRACT §5) is enforced HERE, on
-the way out: `PredictionOut.from_model(pred, full=...)` returns the guest-visible
-`score` market only when `full` is False, and sets `locked=True` so the frontend can
-render a clean upsell instead of a wall of nothing. The server never trusts the client
-to hide anything.
+Access trimming (PreSport access table, DATA_CONTRACT §5) is enforced HERE, on the
+way out: `PredictionOut.from_model(pred, tier=...)` fills only the markets that tier
+may see and leaves the rest as None, so closed data never reaches the browser. It
+sets `locked=True` plus `visible_markets`/`locked_markets` so the frontend can render
+a clean upsell. The server never trusts the client to hide anything.
+
+Tiers (cumulative): guest -> 1X2; free -> + BTTS, Over/Under 2.5; pro -> everything.
 """
 from __future__ import annotations
 
@@ -14,9 +16,25 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.core.match_status import derive_status
-from app.models.enums import ALL_MARKETS, GUEST_VISIBLE_MARKETS
+from app.models.enums import ALL_MARKETS, markets_for_tier
 from app.models.prediction import Prediction
 from app.models.match import Match
+
+# Which prediction fields belong to each market key. A field is sent only when its
+# market is in the caller's tier; otherwise it stays None (never serialised with a
+# value). `confidence` and the model-reasoning meta are Pro-only (tied to "score").
+_MARKET_FIELDS: dict[str, tuple[str, ...]] = {
+    "winner_1x2": ("prob_home_win", "prob_draw", "prob_away_win", "pred_1x2"),
+    "btts": ("prob_btts_yes", "prob_btts_no"),
+    "over_under": ("over_under",),
+    "score": (
+        "most_likely_score", "most_likely_score_prob",
+        "pred_home_goals", "pred_away_goals", "alt_scores",
+    ),
+    "corners": ("pred_corners", "corners_over"),
+    "cards": ("pred_cards", "cards_over"),
+    "red_card": ("prob_red_card",),
+}
 
 
 class PredictionOut(BaseModel):
@@ -50,40 +68,22 @@ class PredictionOut(BaseModel):
     locked_markets: list[str] = []
 
     @classmethod
-    def from_model(cls, pred: Prediction, *, full: bool) -> "PredictionOut":
-        base = dict(
-            model=pred.model,
-            most_likely_score=pred.most_likely_score,
-            most_likely_score_prob=pred.most_likely_score_prob,
-            pred_home_goals=pred.pred_home_goals,
-            pred_away_goals=pred.pred_away_goals,
-        )
-        if not full:
-            return cls(
-                **base,
-                locked=True,
-                visible_markets=list(GUEST_VISIBLE_MARKETS),
-                locked_markets=[m for m in ALL_MARKETS if m not in GUEST_VISIBLE_MARKETS],
-            )
+    def from_model(cls, pred: Prediction, *, tier: str) -> "PredictionOut":
+        allowed = markets_for_tier(tier)
+        data: dict[str, Any] = {"model": pred.model}
+        for market, fields in _MARKET_FIELDS.items():
+            if market in allowed:
+                for field in fields:
+                    data[field] = getattr(pred, field)
+        # confidence + model-reasoning meta ride with the Pro-only "score" bundle.
+        if tier == "pro":
+            data["confidence"] = pred.confidence
+        locked_markets = [m for m in ALL_MARKETS if m not in allowed]
         return cls(
-            **base,
-            alt_scores=pred.alt_scores,
-            prob_home_win=pred.prob_home_win,
-            prob_draw=pred.prob_draw,
-            prob_away_win=pred.prob_away_win,
-            pred_1x2=pred.pred_1x2,
-            over_under=pred.over_under,
-            prob_btts_yes=pred.prob_btts_yes,
-            prob_btts_no=pred.prob_btts_no,
-            pred_corners=pred.pred_corners,
-            corners_over=pred.corners_over,
-            pred_cards=pred.pred_cards,
-            cards_over=pred.cards_over,
-            prob_red_card=pred.prob_red_card,
-            confidence=pred.confidence,
-            locked=False,
-            visible_markets=list(ALL_MARKETS),
-            locked_markets=[],
+            **data,
+            locked=bool(locked_markets),
+            visible_markets=[m for m in ALL_MARKETS if m in allowed],
+            locked_markets=locked_markets,
         )
 
 
@@ -105,7 +105,7 @@ class MatchOut(BaseModel):
     predictions: list[PredictionOut] = []
 
     @classmethod
-    def from_model(cls, match: Match, *, full: bool) -> "MatchOut":
+    def from_model(cls, match: Match, *, tier: str) -> "MatchOut":
         return cls(
             id=match.id,
             fixture_id=match.fixture_id,
@@ -120,7 +120,7 @@ class MatchOut(BaseModel):
             home_score=match.home_score,
             away_score=match.away_score,
             predictions=[
-                PredictionOut.from_model(p, full=full)
+                PredictionOut.from_model(p, tier=tier)
                 for p in sorted(match.predictions, key=lambda p: p.model)
             ],
         )

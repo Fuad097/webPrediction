@@ -47,6 +47,19 @@ class AccessContext:
         return self.level in (AccessLevel.TRIAL, AccessLevel.SUBSCRIBER)
 
     @property
+    def tier(self) -> str:
+        """Collapse the internal level to the 3 content tiers the UI gates on.
+
+        trial/subscriber -> 'pro' (full report); a registered account whose trial
+        ended with no subscription -> 'free' (1X2 + BTTS/OU); no account -> 'guest'.
+        """
+        if self.level in (AccessLevel.TRIAL, AccessLevel.SUBSCRIBER):
+            return "pro"
+        if self.level == AccessLevel.EXPIRED:
+            return "free"
+        return "guest"
+
+    @property
     def trial_active(self) -> bool:
         return self.level == AccessLevel.TRIAL
 

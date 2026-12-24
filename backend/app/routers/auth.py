@@ -64,6 +64,7 @@ async def me(
     return MeResponse(
         user=UserOut.model_validate(user),
         access_level=ctx.level.value,
+        tier=ctx.tier,
         is_full_access=ctx.is_full_access,
         trial_active=ctx.trial_active,
         trial_ends_at=ctx.trial_ends_at,
