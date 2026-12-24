@@ -73,10 +73,28 @@ export const ArrowLeftIcon = (p) => (
   </Svg>
 );
 
-export const StarIcon = (p) => (
+export const StarIcon = ({ filled = false, ...p }) => (
   <Svg {...p}>
-    <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9L12 3.5z" />
+    <path
+      d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9L12 3.5z"
+      fill={filled ? "currentColor" : "none"}
+    />
   </Svg>
+);
+
+export const SearchIcon = (p) => (
+  <Svg {...p}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M20 20l-4.2-4.2" />
+  </Svg>
+);
+
+export const MarkIcon = (p) => (
+  <svg width={p.size ?? 22} height={p.size ?? 22} viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="3" y="4" width="4.5" height="16" rx="1.2" fill="currentColor" />
+    <rect x="9.75" y="4" width="4.5" height="16" rx="1.2" fill="currentColor" opacity="0.75" />
+    <rect x="16.5" y="4" width="4.5" height="16" rx="1.2" fill="currentColor" opacity="0.5" />
+  </svg>
 );
 
 export const BasketballIcon = (p) => (

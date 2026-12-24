@@ -69,7 +69,7 @@ export default function Account() {
           )}
           {accessLevel === "expired" && (
             <p className="mt-3 text-sm text-muted">
-              Your free trial has ended — you now see predicted scores only.
+              Your Pro trial has ended. You are on the free account: match result, both teams to score and over/under 2.5.
             </p>
           )}
 
@@ -79,7 +79,7 @@ export default function Account() {
                 {busy ? "Opening…" : "Manage billing"}
               </button>
             ) : (
-              <Link to="/pricing" className="btn-accent">
+              <Link to="/plans" className="btn-accent">
                 {accessLevel === "trial" ? "Subscribe early" : "Subscribe"}
               </Link>
             )}
@@ -97,7 +97,7 @@ export default function Account() {
             <Row label="Renews" value={periodEnd ? longDate(iso(periodEnd)) : "—"} />
           </dl>
           <p className="mt-5 text-xs text-faint">
-            Subscription status is confirmed by the payment provider's webhook and stored
+            Subscription status is confirmed by the payment provider’s webhook and stored
             on our side, so it stays correct even if a payment is retried.
           </p>
         </div>

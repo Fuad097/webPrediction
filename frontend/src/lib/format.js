@@ -45,10 +45,68 @@ export function navDate(isoDate) {
   return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 }
 
+// Date-only arithmetic in UTC so it never drifts a day in zones east of Greenwich.
 export function addDays(isoDate, delta) {
-  const d = new Date(`${isoDate}T00:00:00`);
-  d.setDate(d.getDate() + delta);
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
   return d.toISOString().slice(0, 10);
+}
+
+// Monday..Sunday of the week that contains isoDate.
+export function weekDays(isoDate) {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  const offset = (d.getUTCDay() + 6) % 7; // Monday = 0
+  const monday = addDays(isoDate, -offset);
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+}
+
+// ISO-8601 week number.
+export function isoWeek(isoDate) {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  const day = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - day + 3);
+  const firstThursday = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((d - firstThursday) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+}
+
+const UTC = { timeZone: "UTC" };
+export function weekdayShort(isoDate) {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", { ...UTC, weekday: "short" });
+}
+export function dayOfMonth(isoDate) {
+  return new Date(`${isoDate}T00:00:00Z`).getUTCDate();
+}
+// "23 December"
+export function dayMonth(isoDate) {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", { ...UTC, day: "numeric", month: "long" });
+}
+// "21 to 27 December" / "29 December to 4 January"
+export function weekRange(days) {
+  const a = new Date(`${days[0]}T00:00:00Z`);
+  const b = new Date(`${days[6]}T00:00:00Z`);
+  const month = (d) => d.toLocaleDateString("en-GB", { ...UTC, month: "long" });
+  return month(a) === month(b)
+    ? `${a.getUTCDate()} to ${b.getUTCDate()} ${month(b)}`
+    : `${a.getUTCDate()} ${month(a)} to ${b.getUTCDate()} ${month(b)}`;
+}
+// Kick-off in the viewer's own time zone, 24h: "20:00".
+export function clock(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+// "Wed 23 Dec, 20:00" in the viewer's zone.
+export function kickoffLong(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const day = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return `${day}, ${clock(iso)}`;
+}
+// The viewer's own calendar date (spec: times in the user's time zone).
+export function localToday() {
+  return new Intl.DateTimeFormat("en-CA").format(new Date());
 }
 
 // The real current calendar date, as YYYY-MM-DD, in the product's home zone

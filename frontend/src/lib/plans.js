@@ -38,3 +38,10 @@ export const PLAN_FEATURES = [
   "Model track record",
   "~30 leagues, updated daily",
 ];
+
+// Pro prices shown on /plans (spec: monthly and yearly, read from settings, never
+// written into a page). PLACEHOLDERS — confirm the real amounts before launch.
+export const PRO_PRICES = {
+  monthly: { amount: "9.99", cadence: "a month" },
+  yearly: { amount: "79.99", cadence: "a year" },
+};

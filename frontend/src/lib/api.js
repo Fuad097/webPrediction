@@ -60,6 +60,8 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
   return data;
 }
 
+const MARKET_ALIAS = { "1x2": "outcome", winner_1x2: "outcome", over_under: "over_2_5" };
+
 export const api = {
   // auth
   register: (email, password) =>
@@ -79,7 +81,12 @@ export const api = {
   // Distinct match days present, ascending (YYYY-MM-DD) — for the date navigator.
   predictionDates: () => request("/predictions/dates"),
   match: (id) => request(`/match/${id}`),
-  trackRecord: (model) => request(`/track-record${model ? `?model=${model}` : ""}`),
+  // The grading feed names the match-result market "outcome"; older files used
+  // "1x2" / "winner_1x2" and "over_under" for the 2.5 line. Normalise to one set.
+  trackRecord: (model) =>
+    request(`/track-record${model ? `?model=${model}` : ""}`).then((rows) =>
+      (rows ?? []).map((r) => ({ ...r, market: MARKET_ALIAS[r.market] ?? r.market })),
+    ),
 
   // billing
   checkout: (plan) => request("/billing/checkout", { method: "POST", body: { plan } }),

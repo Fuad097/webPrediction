@@ -45,7 +45,7 @@ export default function UpsellCard() {
             </Link>
           </>
         ) : (
-          <Link to="/pricing" className="btn-accent">
+          <Link to="/plans" className="btn-accent">
             Get Pro
           </Link>
         )}

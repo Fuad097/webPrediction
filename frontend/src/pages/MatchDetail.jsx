@@ -1,322 +1,381 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
-import { kickoffTime, longDate, num, pct, MODEL_LABEL } from "../lib/format";
-import ProbBar from "../components/ProbBar";
-import UpsellCard from "../components/UpsellCard";
-import { ArrowLeftIcon } from "../components/icons";
+import { useAuth } from "../context/AuthContext";
+import { clock, kickoffLong, num, pct } from "../lib/format";
+import { isExperimental, leagueLong } from "../lib/leagues";
+import { hasScore, leadPrediction, modelPrediction, pick1x2, pickCorrect } from "../lib/predict";
+import { LeagueMark, TeamCrest } from "../components/Crest";
+import PickBar, { Verdict } from "../components/PickBar";
+import { LockIcon } from "../components/icons";
+
+const TABS = [
+  { id: "details", label: "Details" },
+  { id: "statistics", label: "Statistics" },
+  { id: "lineups", label: "Lineups" },
+  { id: "standings", label: "Standings" },
+  { id: "prediction", label: "Prediction" },
+];
 
 export default function MatchDetail() {
   const { id } = useParams();
+  const [params, setParams] = useSearchParams();
   const [match, setMatch] = useState(null);
   const [status, setStatus] = useState("loading");
-  const [model, setModel] = useState("math");
 
   useEffect(() => {
-    let active = true;
+    let alive = true;
     setStatus("loading");
     api
       .match(id)
       .then((res) => {
-        if (!active) return;
+        if (!alive) return;
         setMatch(res);
-        if (res.predictions?.length && !res.predictions.some((p) => p.model === "math")) {
-          setModel(res.predictions[0].model);
-        }
         setStatus("ready");
       })
-      .catch((e) => active && setStatus(e instanceof ApiError && e.status === 404 ? "missing" : "error"));
+      .catch((e) => alive && setStatus(e instanceof ApiError && e.status === 404 ? "missing" : "error"));
     return () => {
-      active = false;
+      alive = false;
     };
   }, [id]);
 
   if (status === "loading") return <Centered>Loading…</Centered>;
-  if (status === "missing") return <Centered>That match wasn't found. <Link to="/" className="link">Back to fixtures</Link></Centered>;
-  if (status === "error") return <Centered>Couldn't load this match.</Centered>;
+  if (status === "missing")
+    return (
+      <Centered>
+        That match was not found. <Link to="/" className="link">Back to matches</Link>
+      </Centered>
+    );
+  if (status === "error") return <Centered>Could not load this match.</Centered>;
 
-  const preds = match.predictions ?? [];
-  const current = preds.find((p) => p.model === model) ?? preds[0];
-  const full = Boolean(current && current.locked === false);
+  // Spec: a match without a prediction has no Prediction tab at all.
+  const hasPrediction = (match.predictions ?? []).length > 0;
+  const tabs = TABS.filter((t) => t.id !== "prediction" || hasPrediction);
+  const tab = tabs.some((t) => t.id === params.get("tab"))
+    ? params.get("tab")
+    : hasPrediction
+      ? "prediction"
+      : "details";
 
   return (
-    <div className="shell py-10">
-      <Link to="/" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        <ArrowLeftIcon size={16} /> All fixtures
-      </Link>
+    <div className="shell py-6">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm text-mid">
+        <Link to="/" className="font-semibold text-ink underline underline-offset-4">
+          Matches
+        </Link>
+        <span className="text-dim">/</span>
+        <LeagueMark slug={match.league} size={18} />
+        <span className="truncate">{leagueLong(match.league)}</span>
+        {isExperimental(match.league) && <span className="chip">Experimental</span>}
+      </nav>
 
-      <Header match={match} />
-
-      {preds.length > 1 && (
-        <div className="mt-8 inline-flex rounded-lg border border-line bg-surface p-1">
-          {preds.map((p) => (
+      <div className="card mt-4 overflow-hidden">
+        <Scoreboard match={match} />
+        <div role="tablist" className="no-scrollbar flex gap-1 overflow-x-auto border-t border-line px-2">
+          {tabs.map((t) => (
             <button
-              key={p.model}
-              onClick={() => setModel(p.model)}
-              className={[
-                "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors duration-150",
-                p.model === model ? "bg-surface-2 text-ink" : "text-muted hover:text-ink",
-              ].join(" ")}
+              key={t.id}
+              role="tab"
+              type="button"
+              aria-selected={tab === t.id}
+              onClick={() => setParams({ tab: t.id }, { replace: true })}
+              className={`relative shrink-0 px-4 py-3.5 text-[15px] font-semibold transition-colors duration-150 ${
+                tab === t.id
+                  ? "text-ink after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-ink"
+                  : "text-mid hover:text-ink"
+              }`}
             >
-              {MODEL_LABEL[p.model] ?? p.model}
+              {t.label}
             </button>
           ))}
         </div>
-      )}
+      </div>
 
-      {current ? (
-        <div className="mt-6 grid gap-5 lg:grid-cols-3">
-          <div className="lg:col-span-1">
-            <ScorePanel match={match} pred={current} />
-          </div>
-          <div className="lg:col-span-2">
-            {full ? <FullMarkets match={match} pred={current} /> : <UpsellCard />}
-          </div>
-        </div>
-      ) : (
-        <Centered>No prediction is available for this match.</Centered>
-      )}
+      <div className="mt-4">
+        {tab === "details" && <DetailsTab match={match} />}
+        {tab === "statistics" && (
+          <Notice title="Statistics">
+            {match.status === "scheduled"
+              ? "No statistics yet."
+              : "Statistics for this match are not available yet."}
+          </Notice>
+        )}
+        {tab === "lineups" && <Notice title="Lineups">Lineups for this match are not available yet.</Notice>}
+        {tab === "standings" && (
+          <Notice title="Standings">The table for this competition is not available yet.</Notice>
+        )}
+        {tab === "prediction" && <PredictionTab match={match} />}
+      </div>
     </div>
   );
 }
 
-function Header({ match }) {
-  const finished = match.status === "finished";
+function Scoreboard({ match }) {
+  const scored = hasScore(match);
   const live = match.status === "live";
-  const hasScore = match.home_score !== null && match.home_score !== undefined;
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-        <span>{match.league}</span>
-        {match.country && <span className="text-faint">· {match.country}</span>}
-        <span className="text-faint">· {longDate(match.match_date)}</span>
-        {kickoffTime(match.kickoff_utc) && (
-          <span className="tnum font-mono text-faint">· {kickoffTime(match.kickoff_utc)}</span>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 py-6 m:py-8">
+      <Side name={match.home_team} />
+      <div className="text-center">
+        {scored ? (
+          <div className={`tnum text-4xl font-extrabold m:text-6xl ${live ? "text-live" : "text-ink"}`}>
+            {match.home_score}:{match.away_score}
+          </div>
+        ) : (
+          <div className="tnum text-3xl font-extrabold text-ink m:text-5xl">{clock(match.kickoff_utc) ?? "TBD"}</div>
         )}
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-        <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-          {match.home_team} <span className="text-faint">v</span> {match.away_team}
-        </h1>
-        {finished && hasScore && (
-          <span className="tnum rounded-md bg-surface-2 px-3 py-1 font-mono text-lg font-bold text-ink">
-            {match.home_score}–{match.away_score}
-            <span className="ml-2 align-middle text-[10px] uppercase tracking-wide text-faint">FT</span>
-          </span>
-        )}
-        {finished && !hasScore && (
-          <span className="rounded-md bg-surface-2 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-faint">
-            Finished
-          </span>
-        )}
-        {live && (
-          <span className="flex items-center gap-1.5 rounded-md bg-surface-2 px-2.5 py-1 text-xs font-semibold text-loss">
-            <span className="h-1.5 w-1.5 rounded-full bg-loss" />
-            Live
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ScorePanel({ match, pred }) {
-  const alts = pred.alt_scores ?? [];
-  return (
-    <div className="card p-6">
-      <PanelTitle>Most likely score</PanelTitle>
-      <div className="mt-2 flex items-end gap-3">
-        <span className="tnum font-mono text-5xl font-bold leading-none text-ink">
-          {pred.most_likely_score ?? "–"}
-        </span>
-        {pred.most_likely_score_prob != null && (
-          <span className="tnum mb-1 font-mono text-sm text-muted">{pct(pred.most_likely_score_prob)}</span>
-        )}
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <Stat label={`${match.home_team} goals`} value={num(pred.pred_home_goals)} />
-        <Stat label={`${match.away_team} goals`} value={num(pred.pred_away_goals)} />
-      </div>
-      {alts.length > 0 && (
-        <div className="mt-5">
-          <PanelTitle>Other scorelines</PanelTitle>
-          <ul className="mt-2 space-y-1.5">
-            {alts.map((a, i) => (
-              <li key={i} className="flex items-center justify-between text-sm">
-                <span className="tnum font-mono text-ink">{a.score}</span>
-                <span className="tnum font-mono text-muted">{pct(a.prob)}</span>
-              </li>
-            ))}
-          </ul>
+        <div className={`mt-2 text-sm font-semibold ${live ? "text-live" : "text-mid"}`}>
+          {live ? "Live" : match.status === "finished" ? "Full time" : kickoffLong(match.kickoff_utc) ?? "Kick-off to be confirmed"}
         </div>
-      )}
-      {pred.confidence != null && (
-        <p className="mt-5 text-xs text-faint">Model confidence {pct(pred.confidence)}</p>
-      )}
-    </div>
-  );
-}
-
-function FullMarkets({ match, pred }) {
-  return (
-    <div className="grid gap-5 sm:grid-cols-2">
-      <Panel title="Match winner" className="sm:col-span-2">
-        <ProbBar
-          home={pred.prob_home_win}
-          draw={pred.prob_draw}
-          away={pred.prob_away_win}
-          labelled
-          teams={{ home: match.home_team, away: match.away_team }}
-        />
-        {pred.pred_1x2 && (
-          <p className="mt-3 text-sm text-muted">
-            Pick: <span className="font-semibold text-ink">{pickLabel(pred.pred_1x2, match)}</span>
-          </p>
-        )}
-      </Panel>
-
-      <Panel title="Both teams to score">
-        <TwoWay yes={pred.prob_btts_yes} no={pred.prob_btts_no} yesLabel="Yes" noLabel="No" />
-      </Panel>
-
-      <Panel title="Red-card risk">
-        <div className="tnum font-mono text-3xl font-bold text-ink">{pct(pred.prob_red_card)}</div>
-        <p className="mt-1 text-sm text-muted">Chance of at least one red card.</p>
-      </Panel>
-
-      {pred.over_under && (
-        <Panel title="Goals over / under" className="sm:col-span-2">
-          <LineTable
-            data={pred.over_under}
-            columns={["over", "under"]}
-            headers={["Over", "Under"]}
-            unit="goals"
-          />
-        </Panel>
-      )}
-
-      {pred.corners_over && (
-        <Panel title="Corners">
-          <p className="tnum mb-3 font-mono text-sm text-muted">
-            Expected <span className="font-bold text-ink">{num(pred.pred_corners)}</span>
-          </p>
-          <SingleLineTable data={pred.corners_over} label="Over" unit="corners" />
-        </Panel>
-      )}
-
-      {pred.cards_over && (
-        <Panel title="Cards">
-          <p className="tnum mb-3 font-mono text-sm text-muted">
-            Expected <span className="font-bold text-ink">{num(pred.pred_cards)}</span>
-          </p>
-          <SingleLineTable data={pred.cards_over} label="Over" unit="cards" />
-        </Panel>
-      )}
-    </div>
-  );
-}
-
-// --- small building blocks ---
-function PanelTitle({ children }) {
-  return <h3 className="text-sm font-semibold text-muted">{children}</h3>;
-}
-
-function Panel({ title, children, className = "" }) {
-  return (
-    <div className={`card p-5 ${className}`}>
-      <PanelTitle>{title}</PanelTitle>
-      <div className="mt-3">{children}</div>
-    </div>
-  );
-}
-
-function Stat({ label, value }) {
-  return (
-    <div className="rounded-lg bg-surface-2 p-3">
-      <div className="tnum font-mono text-2xl font-bold text-ink">{value}</div>
-      <div className="mt-0.5 text-xs text-muted">{label}</div>
-    </div>
-  );
-}
-
-function TwoWay({ yes, no, yesLabel, noLabel }) {
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      <div className="rounded-lg bg-surface-2 p-3 text-center">
-        <div className="tnum font-mono text-2xl font-bold text-ink">{pct(yes)}</div>
-        <div className="text-xs text-muted">{yesLabel}</div>
       </div>
-      <div className="rounded-lg bg-surface-2 p-3 text-center">
-        <div className="tnum font-mono text-2xl font-bold text-ink">{pct(no)}</div>
-        <div className="text-xs text-muted">{noLabel}</div>
-      </div>
+      <Side name={match.away_team} />
     </div>
   );
 }
 
-function sortedLines(data) {
-  return Object.keys(data).sort((a, b) => parseFloat(a) - parseFloat(b));
+function Side({ name }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-3 text-center">
+      <TeamCrest name={name} size={56} />
+      <span className="text-lg font-bold [overflow-wrap:break-word] min-w-0 m:text-xl">{name}</span>
+    </div>
+  );
 }
 
-function LineTable({ data, columns, headers, unit }) {
-  const lines = sortedLines(data);
+function DetailsTab({ match }) {
+  const rows = [
+    ["Kick-off", kickoffLong(match.kickoff_utc) ?? "To be confirmed"],
+    ["Competition", leagueLong(match.league)],
+    ["Season", match.season],
+    ["Status", match.status === "finished" ? "Full time" : match.status === "live" ? "Live" : "Not started"],
+    hasScore(match) ? ["Score", `${match.home_score}:${match.away_score}`] : null,
+  ].filter((r) => r && r[1]);
   return (
-    <table className="w-full text-sm">
-      <thead>
-        <tr className="text-left text-xs text-faint">
-          <th className="pb-2 font-medium">Line ({unit})</th>
-          {headers.map((h) => (
-            <th key={h} className="pb-2 text-right font-medium">{h}</th>
+    <div className="grid gap-4 l:grid-cols-[minmax(0,1fr)_340px]">
+      <Notice title="Match events">
+        {match.status === "scheduled"
+          ? "Goals, cards and substitutions appear here once the match starts."
+          : "Goals, cards and substitutions for this match are not available yet."}
+      </Notice>
+      <div className="card p-4">
+        <h2 className="text-lg font-bold">Match info</h2>
+        <dl className="mt-2">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4 border-t border-line py-2.5 text-sm first:border-t-0">
+              <dt className="text-mid">{k}</dt>
+              <dd className="tnum text-right font-semibold">{v}</dd>
+            </div>
           ))}
-        </tr>
-      </thead>
-      <tbody className="tnum font-mono">
-        {lines.map((line) => (
-          <tr key={line} className="border-t border-line">
-            <td className="py-2 text-muted">{line}</td>
-            {columns.map((c) => (
-              <td key={c} className="py-2 text-right font-bold text-ink">
-                {pct(data[line]?.[c])}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+        </dl>
+      </div>
+    </div>
   );
 }
 
-function SingleLineTable({ data, label, unit }) {
-  const lines = sortedLines(data);
+// ---------------------------------------------------------------- Prediction
+function PredictionTab({ match }) {
+  const { tier } = useAuth();
+  const location = useLocation();
+  const lead = leadPrediction(match);
+  const pick = pick1x2(lead);
+  const correct = pickCorrect(match, lead);
+  const visible = new Set(lead?.visible_markets ?? []);
+  const isPro = visible.has("score");
+  const modelName = lead?.model === "math" ? "Math" : "ML";
+  const over25 = lead?.over_under?.["2.5"];
+
   return (
-    <table className="w-full text-sm">
-      <thead>
-        <tr className="text-left text-xs text-faint">
-          <th className="pb-2 font-medium">Line ({unit})</th>
-          <th className="pb-2 text-right font-medium">{label}</th>
-        </tr>
-      </thead>
-      <tbody className="tnum font-mono">
-        {lines.map((line) => (
-          <tr key={line} className="border-t border-line">
-            <td className="py-2 text-muted">{line}</td>
-            <td className="py-2 text-right font-bold text-ink">{pct(data[line])}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="grid gap-4 l:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="space-y-4">
+        <div className="card p-4">
+          <h2 className="text-lg font-bold">{modelName} prediction</h2>
+          <h3 className="mt-3 text-sm font-semibold">Match result (1X2)</h3>
+          {pick ? (
+            <>
+              <div className="tnum mt-2 grid grid-cols-3 gap-2">
+                <Outcome label={match.home_team} value={lead.prob_home_win} on={pick.key === "1"} />
+                <Outcome label="Draw" value={lead.prob_draw} on={pick.key === "X"} center />
+                <Outcome label={match.away_team} value={lead.prob_away_win} on={pick.key === "2"} right />
+              </div>
+              <PickBar
+                className="mt-3 !h-2.5"
+                home={lead.prob_home_win}
+                draw={lead.prob_draw}
+                away={lead.prob_away_win}
+                pick={pick.key}
+                correct={correct}
+              />
+              {correct !== null && (
+                <p className="mt-2 flex items-center gap-1.5 text-sm text-mid">
+                  <Verdict correct={correct} /> {correct ? "The pick was correct." : "The pick was wrong."}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-mid">No match-result prediction for this match.</p>
+          )}
+
+          <div className="mt-4">
+            <MarketRow
+              label="Both teams to score"
+              value={lead?.prob_btts_yes != null ? `Yes ${pct(lead.prob_btts_yes)}` : null}
+              locked={!visible.has("btts")}
+              need="Free account"
+            />
+            <MarketRow
+              label="Over/under 2.5 goals"
+              value={over25 ? `Over ${pct(over25.over)}` : null}
+              locked={!visible.has("over_under")}
+              need="Free account"
+            />
+            {!isPro && (
+              <>
+                <MarketRow label="Exact score" locked need="Pro" />
+                <MarketRow label="Corners and cards" locked need="Pro" />
+                <MarketRow label="ML and Math side by side" locked need="Pro" />
+              </>
+            )}
+          </div>
+          <p className="mt-4 text-xs text-dim">Last update before kick-off counts. Probabilities, not guarantees.</p>
+        </div>
+
+        {isPro && <FullPrediction match={match} />}
+      </div>
+
+      <div className="space-y-4">
+        {tier === "guest" && (
+          <Upsell
+            title="See two more markets free"
+            body="Create an account to open both teams to score and over/under 2.5 for every predicted match."
+            to="/register"
+            action="Create free account"
+            from={location}
+          />
+        )}
+        {tier === "free" && (
+          <Upsell
+            title="The full prediction is in Pro"
+            body="Pro adds the exact score, corners, cards, red-card risk and the ML and Math models side by side."
+            to="/plans"
+            action="Get Pro"
+          />
+        )}
+      </div>
+    </div>
   );
 }
 
-function pickLabel(pick, match) {
-  if (pick === "1") return match.home_team;
-  if (pick === "2") return match.away_team;
-  if (pick.toUpperCase() === "X") return "Draw";
-  return pick;
+function Outcome({ label, value, on, center, right }) {
+  return (
+    <div className={`min-w-0 ${center ? "text-center" : right ? "text-right" : ""}`}>
+      <div className="truncate text-xs text-mid">{label}</div>
+      <div className={`text-3xl font-extrabold ${on ? "text-ink" : "text-dim"}`}>{pct(value)}</div>
+    </div>
+  );
+}
+
+function MarketRow({ label, value, need, locked = false }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-line py-3 text-sm">
+      <span className="flex items-center gap-2 font-semibold">
+        {locked && (
+          <span className="text-dim">
+            <LockIcon size={15} />
+          </span>
+        )}
+        {label}
+      </span>
+      {locked ? (
+        <span className="chip">{need}</span>
+      ) : (
+        <span className="tnum font-semibold">{value ?? "—"}</span>
+      )}
+    </div>
+  );
+}
+
+function Upsell({ title, body, to, action, from }) {
+  return (
+    <div className="card p-4">
+      <h2 className="text-lg font-bold">{title}</h2>
+      <p className="mt-2 text-sm text-mid">{body}</p>
+      <Link to={to} state={from ? { from } : undefined} className="btn-primary mt-4 w-full">
+        {action}
+      </Link>
+      <Link to="/plans" className="link mt-4 inline-block text-sm">
+        What is in each plan?
+      </Link>
+    </div>
+  );
+}
+
+// Pro: every market, ML and Math in separate columns. Two different models — never averaged.
+function FullPrediction({ match }) {
+  const ml = modelPrediction(match, "ml");
+  const math = modelPrediction(match, "math");
+  const lines = [...new Set([...Object.keys(ml?.over_under ?? {}), ...Object.keys(math?.over_under ?? {})])].sort(
+    (a, b) => parseFloat(a) - parseFloat(b),
+  );
+  const rows = [
+    ["Home win", (p) => pct(p?.prob_home_win)],
+    ["Draw", (p) => pct(p?.prob_draw)],
+    ["Away win", (p) => pct(p?.prob_away_win)],
+    ["Both teams to score", (p) => pct(p?.prob_btts_yes)],
+    ...lines.map((l) => [`Over ${l} goals`, (p) => pct(p?.over_under?.[l]?.over)]),
+    ["Most likely score", (p) => (p?.most_likely_score ? `${p.most_likely_score} (${pct(p.most_likely_score_prob)})` : "—")],
+    ["Expected goals", (p) => (p?.pred_home_goals != null ? `${num(p.pred_home_goals)} : ${num(p.pred_away_goals)}` : "—")],
+    ["Expected corners", (p) => num(p?.pred_corners)],
+    ["Expected cards", (p) => num(p?.pred_cards)],
+    ["Red card", (p) => pct(p?.prob_red_card)],
+  ];
+  const scores = (ml?.alt_scores ?? math?.alt_scores ?? []).slice(0, 6);
+  return (
+    <div className="card p-4">
+      <h2 className="text-lg font-bold">Full prediction</h2>
+      <p className="mt-1 text-sm text-mid">Two separate models. Their numbers are shown side by side, never averaged.</p>
+      <table className="tnum mt-3 w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-mid">
+            <th className="py-2 font-normal">Market</th>
+            <th className="py-2 text-right font-normal">ML</th>
+            <th className="py-2 text-right font-normal">Math</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, get]) => (
+            <tr key={label} className="border-t border-line">
+              <td className="py-2.5">{label}</td>
+              <td className="py-2.5 text-right font-semibold">{ml ? get(ml) : "—"}</td>
+              <td className="py-2.5 text-right font-semibold">{math ? get(math) : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {scores.length > 0 && (
+        <>
+          <h3 className="mt-5 text-sm font-semibold">Other likely scores</h3>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {scores.map((s) => (
+              <span key={s.score} className="chip tnum text-ink">
+                {s.score} <span className="ml-1 text-mid">{pct(s.prob)}</span>
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Notice({ title, children }) {
+  return (
+    <div className="card p-4">
+      <h2 className="text-lg font-bold">{title}</h2>
+      <p className="mt-2 text-sm text-mid">{children}</p>
+    </div>
+  );
 }
 
 function Centered({ children }) {
-  return (
-    <div className="shell py-24 text-center text-muted">{children}</div>
-  );
+  return <div className="shell py-24 text-center text-mid">{children}</div>;
 }

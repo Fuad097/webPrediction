@@ -1,19 +1,21 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
 import Layout from "./components/Layout";
 import RequireAuth from "./components/RequireAuth";
 import Home from "./pages/Home";
+import Predictions from "./pages/Predictions";
+import WeeklyPicks from "./pages/WeeklyPicks";
+import TrackRecord from "./pages/TrackRecord";
 import MatchDetail from "./pages/MatchDetail";
+import Plans from "./pages/Plans";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import Pricing from "./pages/Pricing";
 import Account from "./pages/Account";
 import About from "./pages/About";
-import News from "./pages/News";
 import NotFound from "./pages/NotFound";
 
 createRoot(document.getElementById("root")).render(
@@ -23,10 +25,14 @@ createRoot(document.getElementById("root")).render(
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Home />} />
-            <Route path="news" element={<News />} />
-            <Route path="about" element={<About />} />
+            <Route path="predictions" element={<Predictions />} />
+            <Route path="weekly-picks" element={<WeeklyPicks />} />
+            <Route path="track-record" element={<TrackRecord />} />
             <Route path="match/:id" element={<MatchDetail />} />
-            <Route path="pricing" element={<Pricing />} />
+            <Route path="plans" element={<Plans />} />
+            <Route path="pricing" element={<Navigate to="/plans" replace />} />
+            <Route path="news" element={<Navigate to="/" replace />} />
+            <Route path="about" element={<About />} />
             <Route path="login" element={<Login />} />
             <Route path="register" element={<Register />} />
             <Route
