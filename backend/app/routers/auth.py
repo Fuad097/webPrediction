@@ -1,8 +1,7 @@
 """Auth router — register, login (JWT), current user.
 
-Registration starts the free 3-day full-report trial (no card): `trial_start` is set
-to now at creation (model default), and the access layer derives the trial window from
-it (services/access.py). Passwords are Argon2-hashed; the JWT carries the user id.
+Registration creates a free account (no card): 1X2, BTTS and over/under 2.5. Pro comes
+only from a subscription (or an optional trial if TRIAL_DAYS > 0, see services/access.py). Passwords are Argon2-hashed; the JWT carries the user id.
 """
 from __future__ import annotations
 

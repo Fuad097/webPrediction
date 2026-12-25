@@ -1,7 +1,7 @@
 """Server-side access trimming — 3 tiers (guest / free / pro).
 
 PreSport access table: guest sees 1X2 only; a registered, non-Pro account (free) adds
-BTTS + Over/Under 2.5; trial-active and subscribed users (pro) see every market,
+BTTS + Over/Under 2.5; subscribed users (pro) see every market,
 including the exact score. Enforced on the response, never trusted to the client.
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ async def test_guest_sees_1x2_only(client, seed):
     assert "score" in pred["locked_markets"]
 
 
-async def test_expired_trial_is_free_tier(client, seed):
+async def test_free_account_is_free_tier(client, seed):
     r = await client.get("/api/predictions", params={"date": seed["date"]},
                          headers=auth(seed["expired_token"]))
     body = r.json()
@@ -64,7 +64,20 @@ async def test_expired_trial_is_free_tier(client, seed):
     assert "score" in pred["locked_markets"]
 
 
-async def test_trial_user_sees_full_report(client, seed):
+async def test_new_account_does_not_get_full_report(client, seed):
+    """Default (TRIAL_DAYS=0): a just-registered account is free, never Pro."""
+    r = await client.get("/api/predictions", params={"date": seed["date"]},
+                         headers=auth(seed["trial_token"]))
+    body = r.json()
+    assert body["access_level"] == "free"
+    pred = _first_pred(body)
+    for f in PRO_FIELDS:
+        assert pred[f] is None, f
+
+
+async def test_optional_trial_gives_full_report(client, seed, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "trial_days", 3)
     r = await client.get("/api/predictions", params={"date": seed["date"]},
                          headers=auth(seed["trial_token"]))
     body = r.json()
@@ -103,7 +116,9 @@ async def test_match_detail_respects_access(client, seed):
     assert guest["predictions"][0]["prob_home_win"] is not None
     assert guest["predictions"][0]["most_likely_score"] is None
 
-    full = (await client.get(f"/api/match/{mid}", headers=auth(seed["trial_token"]))).json()
+    free = (await client.get(f"/api/match/{mid}", headers=auth(seed["trial_token"]))).json()
+    assert free["predictions"][0]["most_likely_score"] is None
+    full = (await client.get(f"/api/match/{mid}", headers=auth(seed["sub_token"]))).json()
     assert full["predictions"][0]["most_likely_score"] is not None
 
 

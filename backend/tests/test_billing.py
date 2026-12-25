@@ -56,7 +56,7 @@ async def _access_level(sm, user_id: int) -> AccessLevel:
 
 async def test_apply_snapshot_creates_updates_and_moves_access(sessionmaker_):
     uid = await _make_user(sessionmaker_, email="exp@test.com", trial_days_ago=10)
-    assert await _access_level(sessionmaker_, uid) == AccessLevel.EXPIRED
+    assert await _access_level(sessionmaker_, uid) == AccessLevel.FREE
 
     # Active subscription created -> subscriber.
     async with sessionmaker_() as s:
@@ -73,7 +73,7 @@ async def test_apply_snapshot_creates_updates_and_moves_access(sessionmaker_):
         await apply_subscription_snapshot(s, SubscriptionSnapshot(
             status=SubscriptionStatus.PAST_DUE.value, customer_id="cus_1", subscription_id="sub_1",
         ))
-    assert await _access_level(sessionmaker_, uid) == AccessLevel.EXPIRED
+    assert await _access_level(sessionmaker_, uid) == AccessLevel.FREE
 
     # Still the SAME row (upsert on subscription id), not a duplicate.
     async with sessionmaker_() as s:

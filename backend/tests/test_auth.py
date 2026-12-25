@@ -27,9 +27,11 @@ async def test_register_login_me_flow(client):
     assert me.status_code == 200
     body = me.json()
     assert body["user"]["email"] == "new@example.com"
-    # Fresh account => trial active, full access, no subscription.
-    assert body["access_level"] == "trial"
-    assert body["is_full_access"] is True
+    # Fresh account => free tier, no trial, no full access, no subscription.
+    assert body["access_level"] == "free"
+    assert body["tier"] == "free"
+    assert body["is_full_access"] is False
+    assert body["trial_active"] is False
     assert body["subscription_status"] is None
 
 

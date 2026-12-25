@@ -1,15 +1,14 @@
-"""Access level — the single source of truth for who sees the full report.
+"""Access level — the single source of truth for what an account may see.
 
-Three levels from the BUILD_PROMPT, plus EXPIRED (an account whose free trial ended
-with no active subscription — trimmed again, like a guest):
+PreSport has three tiers: guest, free account, Pro. There is no trial by default:
 
-    GUEST      no account                              -> score only
-    TRIAL      now < trial_start + TRIAL_DAYS          -> full report
-    SUBSCRIBER active/trialing subscription            -> full report
-    EXPIRED    account, trial over, not subscribed     -> score only
+    GUEST      no account                         -> 1X2
+    FREE       an account without a subscription  -> 1X2 + BTTS + over/under 2.5
+    SUBSCRIBER active subscription                -> full report (Pro)
+    TRIAL      only if TRIAL_DAYS > 0 is configured: the first N days after signup
+               are Pro. Off (0) by default, as the PreSport spec has no trial.
 
-`is_full_access` collapses that to the one decision the serializers need. This is
-enforced server-side only; the client is never trusted.
+Enforced server-side only; the client is never trusted.
 """
 from __future__ import annotations
 
@@ -30,7 +29,7 @@ class AccessLevel(str, Enum):
     GUEST = "guest"
     TRIAL = "trial"
     SUBSCRIBER = "subscriber"
-    EXPIRED = "expired"
+    FREE = "free"
 
 
 @dataclass(frozen=True)
@@ -55,7 +54,7 @@ class AccessContext:
         """
         if self.level in (AccessLevel.TRIAL, AccessLevel.SUBSCRIBER):
             return "pro"
-        if self.level == AccessLevel.EXPIRED:
+        if self.level == AccessLevel.FREE:
             return "free"
         return "guest"
 
@@ -100,13 +99,11 @@ def resolve_access(
 
     active = pick_active_subscription(subs or [], now)
     if active is not None:
-        return AccessContext(
-            user=user, level=AccessLevel.SUBSCRIBER, subscription=active,
-            trial_ends_at=trial_end(user),
-        )
+        return AccessContext(user=user, level=AccessLevel.SUBSCRIBER, subscription=active)
 
-    ends = trial_end(user)
-    if now < ends:
-        return AccessContext(user=user, level=AccessLevel.TRIAL, trial_ends_at=ends)
+    if settings.trial_days > 0:
+        ends = trial_end(user)
+        if now < ends:
+            return AccessContext(user=user, level=AccessLevel.TRIAL, trial_ends_at=ends)
 
-    return AccessContext(user=user, level=AccessLevel.EXPIRED, trial_ends_at=ends)
+    return AccessContext(user=user, level=AccessLevel.FREE)
