@@ -101,3 +101,20 @@ async def test_leagues_directory(client):
 async def test_match_carries_api_fixture_id(client, seed):
     body = (await client.get("/api/predictions", params={"date": seed["date"]})).json()
     assert "api_fixture_id" in body["matches"][0]
+
+
+def test_score_never_sent_before_kickoff():
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+
+    from app.schemas.prediction import _real_score
+    from app.core.match_status import derive_status
+
+    future = datetime.now(timezone.utc) + timedelta(days=1)
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+    m = SimpleNamespace(home_score=2, away_score=1, kickoff_utc=future, match_date=None)
+    assert _real_score(m, derive_status(future)) == (None, None)
+    m.kickoff_utc = past
+    assert _real_score(m, derive_status(past)) == (2, 1)
+    half = SimpleNamespace(home_score=2, away_score=None)
+    assert _real_score(half, "finished") == (None, None)

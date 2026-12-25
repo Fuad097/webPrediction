@@ -31,8 +31,14 @@ export function pickLabel(key) {
   return key === "1" ? "Home win" : key === "2" ? "Away win" : "Draw";
 }
 
+// A score is shown only when it is real: a finished match with the bot's final score, or a
+// match the live feed (live.json) reports as in play. Never a prediction, never a guess,
+// never a score on a match that has not started.
+const SCORE_STATES = new Set(["live", "finished"]);
+const isGoals = (v) => Number.isInteger(v) && v >= 0;
+
 export function hasScore(match) {
-  return match?.home_score != null && match?.away_score != null;
+  return SCORE_STATES.has(match?.status) && isGoals(match?.home_score) && isGoals(match?.away_score);
 }
 
 export function result1x2(match) {

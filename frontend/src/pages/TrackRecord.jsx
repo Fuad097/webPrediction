@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { pct } from "../lib/format";
 import { isExperimental, leagueTitle } from "../lib/leagues";
-import { leadPrediction, pick1x2, pickCorrect } from "../lib/predict";
+import { leadPrediction, pick1x2, pickCorrect, hasScore } from "../lib/predict";
 import { TeamCrest } from "../components/Crest";
 import { Verdict } from "../components/PickBar";
 import { useFeed } from "../context/FeedContext";
@@ -145,7 +145,7 @@ export default function TrackRecord() {
                       <div className="mt-0.5 truncate pl-6 text-xs text-dim">{leagueTitle(x.league)}</div>
                     </td>
                     <td className="py-2.5 text-center">
-                      {x.home_score}:{x.away_score}
+                      {hasScore(x) ? `${x.home_score} – ${x.away_score}` : "—"}
                     </td>
                     <td className="py-2.5 text-right">
                       <span className="inline-flex items-center gap-1.5">

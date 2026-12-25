@@ -7,6 +7,9 @@ export default function MatchStatus({ match, className = "" }) {
     const label = match.status_short === "HT" ? "HT" : match.minute != null ? `${match.minute}′` : "Live";
     return <span className={`tnum font-semibold text-live ${className}`}>{label}</span>;
   }
+  if (match.status === "started") {
+    return <span className={`text-dim ${className}`}>Started</span>;
+  }
   if (match.status === "finished") {
     return <span className={`text-dim ${className}`}>FT</span>;
   }

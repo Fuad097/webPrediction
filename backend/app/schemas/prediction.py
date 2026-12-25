@@ -16,6 +16,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.core.match_status import derive_status
+from app.models.enums import MatchStatus
 from app.models.enums import ALL_MARKETS, markets_for_tier
 from app.models.prediction import Prediction
 from app.models.match import Match
@@ -120,6 +121,8 @@ class MatchOut(BaseModel):
 
     @classmethod
     def from_model(cls, match: Match, *, tier: str) -> "MatchOut":
+        status = derive_status(match.kickoff_utc, match.match_date)
+        home, away = _real_score(match, status)
         return cls(
             id=match.id,
             fixture_id=match.fixture_id,
@@ -131,14 +134,23 @@ class MatchOut(BaseModel):
             away_team=match.away_team,
             match_date=match.match_date,
             kickoff_utc=match.kickoff_utc,
-            status=derive_status(match.kickoff_utc, match.match_date),
-            home_score=match.home_score,
-            away_score=match.away_score,
+            status=status,
+            home_score=home,
+            away_score=away,
             predictions=[
                 PredictionOut.from_model(p, tier=tier)
                 for p in sorted(match.predictions, key=lambda p: p.model)
             ],
         )
+
+
+def _real_score(match: Match, status: str) -> tuple[int | None, int | None]:
+    """The bot's own score, sent only as a whole pair and only once the match has kicked
+    off. A match that has not started never carries a score, whatever the feed holds."""
+    h, a = match.home_score, match.away_score
+    if status == MatchStatus.SCHEDULED.value or h is None or a is None or h < 0 or a < 0:
+        return None, None
+    return h, a
 
 
 class PredictionsResponse(BaseModel):

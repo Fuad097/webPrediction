@@ -146,6 +146,9 @@ function Scoreboard({ match }) {
   } else if (live) {
     big = <div className="text-3xl font-extrabold text-live m:text-5xl">Live</div>;
     sub = "Score not available yet";
+  } else if (match.status === "started") {
+    big = <div className="text-3xl font-extrabold text-ink m:text-5xl">Started</div>;
+    sub = `Kicked off at ${ko ?? "an unknown time"}. No live score in the feed`;
   } else {
     big = (
       <>
@@ -187,7 +190,7 @@ function DetailsTab({ match }) {
     ["Competition", leagueLong(match.league)],
     ["Round", match.round],
     ["Season", match.season],
-    ["Status", match.status === "finished" ? "Full time" : match.status === "live" ? "Live" : "Not started"],
+    ["Status", match.status === "finished" ? "Full time" : match.status === "live" ? "Live" : match.status === "started" ? "Started" : "Not started"],
     hasScore(match) ? ["Score", `${match.home_score} – ${match.away_score}`] : null,
   ].filter((r) => r && r[1]);
   return (

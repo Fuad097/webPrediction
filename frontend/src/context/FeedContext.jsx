@@ -64,19 +64,24 @@ export function useFeed() {
 const FINISHED = new Set(["FT", "AET", "PEN"]);
 
 // Overlay a live.json entry on a match from our API: status, minute, score and logos.
+// The API's own status is worked out from the kick-off clock. "Live" is shown only when
+// live.json says so; a match the clock says has started but the feed does not confirm is
+// "started": no minute, no score.
 export function withLive(match, live) {
   if (!match) return match;
   const f = match.api_fixture_id ? live.get(String(match.api_fixture_id)) : null;
-  if (!f) return match;
+  if (!f) return match.status === "live" ? { ...match, status: "started", minute: null } : match;
   const finished = f.match_state === "finished" || FINISHED.has(f.status_short);
   const isLive = !finished && f.match_state === "live";
+  const status = finished ? "finished" : isLive ? "live" : match.status === "live" ? "started" : match.status;
+  const feedScore = f.home_score != null && f.away_score != null;
   return {
     ...match,
-    status: finished ? "finished" : isLive ? "live" : match.status,
+    status,
     minute: isLive ? f.minute : null,
     status_short: f.status_short,
-    home_score: f.home_score ?? match.home_score,
-    away_score: f.away_score ?? match.away_score,
+    home_score: feedScore ? f.home_score : match.home_score,
+    away_score: feedScore ? f.away_score : match.away_score,
     home_logo: f.home?.logo ?? null,
     away_logo: f.away?.logo ?? null,
     round: f.league?.round ?? null,
