@@ -41,7 +41,7 @@ async def get_current_user_optional(
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
     user = await _load_user(db, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.deactivated_at is not None:
         return None
     return user
 

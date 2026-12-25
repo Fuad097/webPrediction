@@ -90,6 +90,9 @@ class StripeProvider(BillingProvider):
         return PortalResult(url=session.url)
 
     # ---- inbound ----
+    def set_cancel_at_period_end(self, *, subscription_id: str, cancel: bool) -> None:
+        stripe.Subscription.modify(subscription_id, cancel_at_period_end=cancel)
+
     def parse_event(self, payload: bytes, signature: str | None) -> BillingEvent | None:
         if not settings.stripe_webhook_secret:
             raise ValueError("STRIPE_WEBHOOK_SECRET is not configured")

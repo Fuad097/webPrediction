@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 import { MarkIcon, SearchIcon } from "./icons";
+import Avatar from "./Avatar";
 import { BRAND_NAME } from "../lib/brand";
 
 // Spec "Səhifələr": four sections in the top menu; search, theme, Log in and Sign up on
@@ -93,7 +94,8 @@ export default function Layout() {
             <Search />
             <ThemeToggle />
             {user ? (
-              <Link to="/account" className="btn-quiet">
+              <Link to="/account" className="btn-quiet pl-2.5">
+                <Avatar user={user} size={22} />
                 Account
               </Link>
             ) : (

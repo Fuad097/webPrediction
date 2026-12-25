@@ -55,6 +55,15 @@ export function AuthProvider({ children }) {
     [refresh],
   );
 
+  const reactivate = useCallback(
+    async (email, password) => {
+      const { access_token } = await api.reactivate(email, password);
+      setToken(access_token);
+      return refresh();
+    },
+    [refresh],
+  );
+
   const logout = useCallback(() => {
     setToken(null);
     setMe(null);
@@ -70,10 +79,11 @@ export function AuthProvider({ children }) {
       loading,
       login,
       register,
+      reactivate,
       logout,
       refresh,
     }),
-    [me, loading, login, register, logout, refresh],
+    [me, loading, login, register, reactivate, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

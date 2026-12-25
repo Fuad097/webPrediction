@@ -69,6 +69,18 @@ export const api = {
   login: (email, password) =>
     request("/auth/login", { method: "POST", body: { email, password }, auth: false }),
   me: () => request("/auth/me"),
+  reactivate: (email, password) =>
+    request("/auth/reactivate", { method: "POST", body: { email, password }, auth: false }),
+
+  // account self-service
+  updateProfile: (display_name) => request("/account/profile", { method: "POST", body: { display_name } }),
+  setAvatar: (data_url) => request("/account/avatar", { method: "POST", body: { data_url } }),
+  removeAvatar: () => request("/account/avatar/remove", { method: "POST" }),
+  cancelSubscription: () => request("/account/subscription/cancel", { method: "POST" }),
+  resumeSubscription: () => request("/account/subscription/resume", { method: "POST" }),
+  freezeAccount: (password) => request("/account/freeze", { method: "POST", body: { password } }),
+  deleteAccount: (password, confirm) =>
+    request("/account/delete", { method: "POST", body: { password, confirm } }),
 
   // predictions
   predictions: (date, league) => {

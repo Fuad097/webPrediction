@@ -74,3 +74,7 @@ class BillingProvider(ABC):
         Raises ValueError on an invalid signature / unparseable payload.
         """
         ...
+
+    def set_cancel_at_period_end(self, *, subscription_id: str, cancel: bool) -> None:
+        """Ask the provider to stop (or keep) renewing at the end of the paid period."""
+        raise NotImplementedError("This billing provider cannot change renewal")

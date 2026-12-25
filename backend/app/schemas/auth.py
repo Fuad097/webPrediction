@@ -29,6 +29,8 @@ class UserOut(BaseModel):
     role: str
     created_at: datetime
     trial_start: datetime
+    display_name: str | None = None
+    avatar: str | None = None
 
 
 class MeResponse(BaseModel):
@@ -43,3 +45,9 @@ class MeResponse(BaseModel):
     subscription_status: str | None = None
     subscription_plan: str | None = None
     current_period_end: datetime | None = None
+    cancel_at_period_end: bool = False
+
+
+class ReactivateRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)

@@ -4,12 +4,13 @@ import { ApiError } from "../lib/api";
 
 // Shared register/login form. `mode` switches copy and which auth action runs; on
 // success it sends the user to where they came from (or /account).
-export default function AuthForm({ mode, action, title, subtitle, aside }) {
+export default function AuthForm({ mode, action, reactivate, title, subtitle, aside }) {
   const [email, setEmail] = useState("");
   const [adult, setAdult] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [frozen, setFrozen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from || "/";
@@ -25,6 +26,22 @@ export default function AuthForm({ mode, action, title, subtitle, aside }) {
     try {
       await action(email, password);
       navigate(from, { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.detail === "account_frozen" && reactivate) {
+        setFrozen(true);
+      } else {
+        setError(messageFor(err, mode));
+      }
+      setBusy(false);
+    }
+  }
+
+  async function onReactivate() {
+    setError(null);
+    setBusy(true);
+    try {
+      await reactivate(email, password);
+      navigate("/account", { replace: true });
     } catch (err) {
       setError(messageFor(err, mode));
       setBusy(false);
@@ -86,7 +103,17 @@ export default function AuthForm({ mode, action, title, subtitle, aside }) {
             </p>
           )}
 
-          <button type="submit" className="btn-primary w-full" disabled={busy}>
+          {frozen && (
+            <div role="status" className="rounded-lg bg-up px-3.5 py-3 text-sm text-mid">
+              <p className="font-semibold text-ink">This account is frozen</p>
+              <p className="mt-1">You froze it from your account page. Reactivate it to sign in again.</p>
+              <button type="button" className="btn-primary mt-3 w-full" onClick={onReactivate} disabled={busy}>
+                {busy ? "Please wait…" : "Reactivate and log in"}
+              </button>
+            </div>
+          )}
+
+          <button type="submit" className={frozen ? "hidden" : "btn-primary w-full"} disabled={busy}>
             {busy ? "Please wait…" : mode === "register" ? "Create account" : "Log in"}
           </button>
         </form>

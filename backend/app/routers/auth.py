@@ -17,6 +17,7 @@ from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
     MeResponse,
+    ReactivateRequest,
     RegisterRequest,
     TokenResponse,
     UserOut,
@@ -52,6 +53,24 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> Token
         )
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
+    if user.deactivated_at is not None:
+        # The password was right; the UI offers to reactivate instead of signing in.
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_frozen")
+    return TokenResponse(access_token=create_access_token(user.id))
+
+
+@router.post("/reactivate", response_model=TokenResponse)
+async def reactivate(body: ReactivateRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+    """Unfreeze an account the owner froze. Needs the password, like signing in."""
+    user = await db.scalar(select(User).where(User.email == body.email.lower()))
+    if user is None or not verify_password(body.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"
+        )
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
+    user.deactivated_at = None
+    await db.commit()
     return TokenResponse(access_token=create_access_token(user.id))
 
 
@@ -71,4 +90,5 @@ async def me(
         subscription_status=sub.status if sub else None,
         subscription_plan=sub.plan if sub else None,
         current_period_end=sub.current_period_end if sub else None,
+        cancel_at_period_end=bool(sub.cancel_at_period_end) if sub else False,
     )

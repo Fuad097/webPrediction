@@ -29,7 +29,13 @@ handler = Mangum(app, lifespan="off")
 
 # --- Daily ingest (EventBridge schedule) -------------------------------------
 def ingest_handler(event, context):  # noqa: ANN001, ANN201
-    """Run the S3 -> RDS ingest once. Returns the row-count summary."""
+    """Run the S3 -> RDS ingest once. Returns the row-count summary.
+
+    A test event of ``{"action": "migrate"}`` runs the database migrations instead, so a
+    schema change can be applied from the Lambda console's Test tab.
+    """
+    if isinstance(event, dict) and event.get("action") == "migrate":
+        return migrate_handler(event, context)
     from app.ingest.run import run_ingest
 
     result = run_ingest()

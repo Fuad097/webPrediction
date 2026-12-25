@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import auth, billing, live, predictions, track_record
+from app.routers import account, auth, billing, live, predictions, track_record
 
 app = FastAPI(
     title="Football Predictor API",
@@ -38,3 +38,4 @@ app.include_router(predictions.router, prefix=_prefix)
 app.include_router(track_record.router, prefix=_prefix)
 app.include_router(billing.router, prefix=_prefix)
 app.include_router(live.router, prefix=_prefix)
+app.include_router(account.router, prefix=_prefix)
