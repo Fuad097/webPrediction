@@ -116,28 +116,56 @@ export default function MatchDetail() {
 function Scoreboard({ match }) {
   const scored = hasScore(match);
   const live = match.status === "live";
+  const finished = match.status === "finished";
+  const ko = clock(match.kickoff_utc);
+
+  // Big centre: the score when we have one. Never the kick-off time in a score's place —
+  // a finished match without a score in the feed says so instead.
+  let big;
+  let sub;
+  if (scored) {
+    big = (
+      <div className={`tnum text-4xl font-extrabold m:text-6xl ${live ? "text-live" : "text-ink"}`}>
+        {match.home_score}
+        <span className="mx-2 text-dim m:mx-3">–</span>
+        {match.away_score}
+      </div>
+    );
+    sub = live
+      ? match.status_short === "HT"
+        ? "Half time"
+        : match.minute != null
+          ? `Live, ${match.minute}′`
+          : "Live"
+      : finished
+        ? "Full time"
+        : null;
+  } else if (finished) {
+    big = <div className="text-3xl font-extrabold text-ink m:text-5xl">FT</div>;
+    sub = `Final score not available yet${ko ? `. Kicked off at ${ko}` : ""}`;
+  } else if (live) {
+    big = <div className="text-3xl font-extrabold text-live m:text-5xl">Live</div>;
+    sub = "Score not available yet";
+  } else {
+    big = (
+      <>
+        <div className="text-xs font-semibold text-mid">Kick-off</div>
+        <div className="tnum mt-1 text-3xl font-extrabold text-ink m:text-5xl">{ko ?? "TBD"}</div>
+      </>
+    );
+    sub = kickoffLong(match.kickoff_utc) ?? "Kick-off to be confirmed";
+  }
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 py-6 m:py-8">
       <Side name={match.home_team} logo={match.home_logo} />
       <div className="text-center">
-        {scored ? (
-          <div className={`tnum text-4xl font-extrabold m:text-6xl ${live ? "text-live" : "text-ink"}`}>
-            {match.home_score}:{match.away_score}
+        {big}
+        {sub && (
+          <div className={`mx-auto mt-2 max-w-[220px] text-sm font-semibold ${live ? "text-live" : "text-mid"}`}>
+            {sub}
           </div>
-        ) : (
-          <div className="tnum text-3xl font-extrabold text-ink m:text-5xl">{clock(match.kickoff_utc) ?? "TBD"}</div>
         )}
-        <div className={`mt-2 text-sm font-semibold ${live ? "text-live" : "text-mid"}`}>
-          {live
-            ? match.status_short === "HT"
-              ? "Half time"
-              : match.minute != null
-                ? `Live, ${match.minute}′`
-                : "Live"
-            : match.status === "finished"
-              ? "Full time"
-              : kickoffLong(match.kickoff_utc) ?? "Kick-off to be confirmed"}
-        </div>
       </div>
       <Side name={match.away_team} logo={match.away_logo} />
     </div>
@@ -160,7 +188,7 @@ function DetailsTab({ match }) {
     ["Round", match.round],
     ["Season", match.season],
     ["Status", match.status === "finished" ? "Full time" : match.status === "live" ? "Live" : "Not started"],
-    hasScore(match) ? ["Score", `${match.home_score}:${match.away_score}`] : null,
+    hasScore(match) ? ["Score", `${match.home_score} – ${match.away_score}`] : null,
   ].filter((r) => r && r[1]);
   return (
     <div className="grid gap-4 l:grid-cols-[minmax(0,1fr)_340px]">
